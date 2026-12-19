@@ -38,3 +38,7 @@ local.properties
 *.local
 application-local.properties
 application-secret.yml
+
+# VS Code
+.vscode/
+*.code-workspace
