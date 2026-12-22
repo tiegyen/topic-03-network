@@ -42,3 +42,4 @@ application-secret.yml
 # VS Code
 .vscode/
 *.code-workspace
+/target/
