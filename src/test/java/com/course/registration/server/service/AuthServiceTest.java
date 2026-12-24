@@ -13,7 +13,7 @@ public class AuthServiceTest {
         AuthService authService = new AuthService();
 
         try {
-            // Test 1: Correct credentials
+            // Correct credentials
             Optional<User> result1 =
                     authService.login("student01", "student123");
 
@@ -21,7 +21,7 @@ public class AuthServiceTest {
                     "Correct credentials: " + result1.isPresent()
             );
 
-            // Test 2: Incorrect password
+            // Incorrect password
             Optional<User> result2 =
                     authService.login("student01", "wrongpassword");
 
@@ -29,7 +29,7 @@ public class AuthServiceTest {
                     "Incorrect password: " + result2.isPresent()
             );
 
-            // Test 3: Unknown username
+            // Unknown username
             Optional<User> result3 =
                     authService.login("unknown", "123456");
 
