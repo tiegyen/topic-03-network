@@ -31,9 +31,7 @@ public class ClientHandler implements Runnable {
     private final AuthService authService = new AuthService();
     private final CourseService courseService = new CourseService();
     private final RegistrationService registrationService = new RegistrationService();
-    
-    
-    
+
     private User authenticatedUser;
 
     public ClientHandler(Socket clientSocket)
@@ -55,19 +53,35 @@ public class ClientHandler implements Runnable {
             String line;
             while ((line = reader.readLine()) != null )
             {
+            	
+            	System.out.println("--TCP request--");
+            	System.out.println("Client: " + socket.getInetAddress());
+            	System.out.println("Received JSON: " + line);
+            	
                 try
                 {
                     Request request = gson.fromJson(line, Request.class);
-
+                    
+                    System.out.println("Request type: " + request.getType());
+                    
                     Response response = processRequest(request);
-
+                    
+                    String jsonResponse = gson.toJson(response);
+                    
+//                    writer.println(gson.toJson(response));
+                    
+                    System.out.println("Response: " + jsonResponse);
+                    
                     writer.println(gson.toJson(response));
 
                 }catch (JsonSyntaxException | IllegalArgumentException e)
                 {
                     Response response = new Response(false, "Invalid request: " + e.getMessage(), null);
 
-                    writer.println(gson.toJson(response));
+//                    writer.println(gson.toJson(response));
+                    String jsonResponseToError = gson.toJson(response);
+                    System.out.println("Request error: " + e.getMessage());
+                    writer.println(jsonResponseToError);
                 }
             }
         }
@@ -322,97 +336,97 @@ public class ClientHandler implements Runnable {
     }
     
 
-private Response handleGetRegistrations() {
-
-    if (authenticatedUser == null) {
-        return new Response(
-                false,
-                "Please login first.",
-                null
-        );
-    }
-
-    if (!"STUDENT".equals(authenticatedUser.getRole())) {
-        return new Response(
-                false,
-                "Only students can view registrations.",
-                null
-        );
-    }
-
-    try {
-
-        var registrations =
-                registrationService.getRegistrationsByStudentId(
-                        authenticatedUser.getUserId()
-                );
-
-        JsonArray registrationArray = new JsonArray();
-
-        for (RegistrationInfo registration : registrations) {
-
-            JsonObject data = new JsonObject();
-
-            data.addProperty(
-                    "registrationId",
-                    registration.getRegistrationId()
-            );
-
-            data.addProperty(
-                    "sectionId",
-                    registration.getSectionId()
-            );
-
-            data.addProperty(
-                    "courseCode",
-                    registration.getCourseCode()
-            );
-
-            data.addProperty(
-                    "courseName",
-                    registration.getCourseName()
-            );
-
-            data.addProperty(
-                    "sectionCode",
-                    registration.getSectionCode()
-            );
-
-            data.addProperty(
-                    "semester",
-                    registration.getSemester()
-            );
-
-            data.addProperty(
-                    "academicYear",
-                    registration.getAcademicYear()
-            );
-
-            data.addProperty(
-                    "status",
-                    registration.getStatus()
-            );
-
-            registrationArray.add(data);
-        }
-
-        return new Response(
-                true,
-                "Registrations retrieved successfully",
-                registrationArray
-        );
-
-    } catch (SQLException e) {
-
-        e.printStackTrace();
-
-        return new Response(
-                false,
-                "Unable to retrieve registrations",
-                null
-        );
-    }
-}
+	private Response handleGetRegistrations() {
+	
+	    if (authenticatedUser == null) {
+	        return new Response(
+	                false,
+	                "Please login first.",
+	                null
+	        );
+	    }
+	
+	    if (!"STUDENT".equals(authenticatedUser.getRole())) {
+	        return new Response(
+	                false,
+	                "Only students can view registrations.",
+	                null
+	        );
+	    }
+	
+	    try {
+	
+	        var registrations =
+	                registrationService.getRegistrationsByStudentId(
+	                        authenticatedUser.getUserId()
+	                );
+	
+	        JsonArray registrationArray = new JsonArray();
+	
+	        for (RegistrationInfo registration : registrations) {
+	
+	            JsonObject data = new JsonObject();
+	
+	            data.addProperty(
+	                    "registrationId",
+	                    registration.getRegistrationId()
+	            );
+	
+	            data.addProperty(
+	                    "sectionId",
+	                    registration.getSectionId()
+	            );
+	
+	            data.addProperty(
+	                    "courseCode",
+	                    registration.getCourseCode()
+	            );
+	
+	            data.addProperty(
+	                    "courseName",
+	                    registration.getCourseName()
+	            );
+	
+	            data.addProperty(
+	                    "sectionCode",
+	                    registration.getSectionCode()
+	            );
+	
+	            data.addProperty(
+	                    "semester",
+	                    registration.getSemester()
+	            );
+	
+	            data.addProperty(
+	                    "academicYear",
+	                    registration.getAcademicYear()
+	            );
+	
+	            data.addProperty(
+	                    "status",
+	                    registration.getStatus()
+	            );
+	
+	            registrationArray.add(data);
+	        }
+	
+	        return new Response(
+	                true,
+	                "Registrations retrieved successfully",
+	                registrationArray
+	        );
+	
+	    } catch (SQLException e) {
+	
+	        e.printStackTrace();
+	
+	        return new Response(
+	                false,
+	                "Unable to retrieve registrations",
+	                null
+	        );
+	    }
+	}
 
 
 }
