@@ -14,6 +14,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 
+import com.course.registration.common.model.RegistrationInfo;
+import com.course.registration.server.service.RegistrationService;
+
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -28,6 +31,8 @@ public class ClientHandler implements Runnable {
     private final AuthService authService = new AuthService();
     private final CourseService courseService = new CourseService();
     private final RegistrationService registrationService = new RegistrationService();
+    
+    
     
     private User authenticatedUser;
 
@@ -94,6 +99,9 @@ public class ClientHandler implements Runnable {
             	return handleRegisterSection(request);
             case CANCEL_REGISTRATION:
             	return handleCancelRegistration(request);
+            case GET_REGISTRATIONS:
+                return handleGetRegistrations();
+            	
             default:
                 return new Response(false, "This function has not been added yet.", null);
         }
@@ -312,6 +320,100 @@ public class ClientHandler implements Runnable {
     		return new Response(false,"unable to cancel registration.", null);
     	}
     }
+    
+
+private Response handleGetRegistrations() {
+
+    if (authenticatedUser == null) {
+        return new Response(
+                false,
+                "Please login first.",
+                null
+        );
+    }
+
+    if (!"STUDENT".equals(authenticatedUser.getRole())) {
+        return new Response(
+                false,
+                "Only students can view registrations.",
+                null
+        );
+    }
+
+    try {
+
+        var registrations =
+                registrationService.getRegistrationsByStudentId(
+                        authenticatedUser.getUserId()
+                );
+
+        JsonArray registrationArray = new JsonArray();
+
+        for (RegistrationInfo registration : registrations) {
+
+            JsonObject data = new JsonObject();
+
+            data.addProperty(
+                    "registrationId",
+                    registration.getRegistrationId()
+            );
+
+            data.addProperty(
+                    "sectionId",
+                    registration.getSectionId()
+            );
+
+            data.addProperty(
+                    "courseCode",
+                    registration.getCourseCode()
+            );
+
+            data.addProperty(
+                    "courseName",
+                    registration.getCourseName()
+            );
+
+            data.addProperty(
+                    "sectionCode",
+                    registration.getSectionCode()
+            );
+
+            data.addProperty(
+                    "semester",
+                    registration.getSemester()
+            );
+
+            data.addProperty(
+                    "academicYear",
+                    registration.getAcademicYear()
+            );
+
+            data.addProperty(
+                    "status",
+                    registration.getStatus()
+            );
+
+            registrationArray.add(data);
+        }
+
+        return new Response(
+                true,
+                "Registrations retrieved successfully",
+                registrationArray
+        );
+
+    } catch (SQLException e) {
+
+        e.printStackTrace();
+
+        return new Response(
+                false,
+                "Unable to retrieve registrations",
+                null
+        );
+    }
+}
+
 
 }
 

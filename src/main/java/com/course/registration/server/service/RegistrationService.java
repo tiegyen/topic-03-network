@@ -3,7 +3,8 @@ package com.course.registration.server.service;
 import com.course.registration.common.model.CourseSection;
 import com.course.registration.server.dao.RegistrationDao;
 import com.course.registration.server.database.DatabaseConnection;
-
+import com.course.registration.common.model.RegistrationInfo;
+import java.util.List;
 import java.sql.Connection;
 import java.sql.SQLException;
 
@@ -106,6 +107,22 @@ public class RegistrationService {
 	
 	        return "Cancellation successfully";
 	    }
-}
+	}
+	
+	public List<RegistrationInfo> getRegistrationsByStudentId(
+	        int studentId) throws SQLException {
+
+	    if (studentId <= 0) {
+	        throw new IllegalArgumentException("Invalid student ID");
+	    }
+
+	    try (Connection connection = DatabaseConnection.getConnection()) {
+
+	        return registrationDao.getRegistrationsByStudentId(
+	                connection, studentId
+	        );
+	    }
+	}
+	
 
 }

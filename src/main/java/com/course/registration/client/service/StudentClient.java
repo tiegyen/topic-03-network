@@ -45,29 +45,39 @@ public class StudentClient
 		return tcpClient.sendRequest(request);
 	}
 	
-	public Response registerSection(int sectionId) throws IOException
-	{
-		JsonObject data = new JsonObject();
-		
-		data.addProperty("sectionId", sectionId);
-		Request request = new Request(MessageType.REGISTER_SECTION, data);
-		
-		return tcpClient.sendRequest(request);
+	public Response registerSection(int sectionId) throws IOException {
+	    JsonObject data = new JsonObject();
+	    data.addProperty("sectionId", sectionId);
+
+	    return tcpClient.sendRequest(
+	            new Request(MessageType.REGISTER_SECTION, data)
+	    );
 	}
-	
-	public Response cancelRegistration(int sectionId) throws IOException
-	{
-		JsonObject data = new JsonObject();
-		data.addProperty("sectionId", sectionId);
-		
-		Request request = new Request(MessageType.CANCEL_REGISTRATION, data);
-		
-		return tcpClient.sendRequest(request);
+
+	public Response cancelRegistration(int sectionId) throws IOException {
+	    JsonObject data = new JsonObject();
+	    data.addProperty("sectionId", sectionId);
+
+	    return tcpClient.sendRequest(
+	            new Request(MessageType.CANCEL_REGISTRATION, data)
+	    );
 	}
 	
 	public void disconnect() 
 	{
 		tcpClient.close();
 	}
+	
+	public Response getRegistrations() throws IOException {
+
+	    Request request = new Request(
+	            MessageType.GET_REGISTRATIONS,
+	            new JsonObject()
+	    );
+
+	    return tcpClient.sendRequest(request);
+	}
+	
+	
 
 }
