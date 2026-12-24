@@ -22,6 +22,6 @@ module proj {
 
     requires mysql.connector.j;
 
-    exports com.course.registration.client.ui;
+    exports com.course.registration.client.student;
 
 }
