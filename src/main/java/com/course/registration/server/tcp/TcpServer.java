@@ -10,7 +10,7 @@ import java.util.concurrent.Executors;
 
 public class TcpServer {
 
-    private static final int PORT = 5000;
+    private static final int PORT = 5002;
     private static final int MAX_CLIENT = 20;
 
     private final ExecutorService clientPool =

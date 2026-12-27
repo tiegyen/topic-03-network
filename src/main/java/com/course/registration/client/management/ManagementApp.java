@@ -1,3 +1,4 @@
+
 package com.course.registration.client.management;
 
 import com.course.registration.client.management.controller.ManagementController;
@@ -13,12 +14,16 @@ public class ManagementApp extends Application {
     public void start(Stage stage) {
         controller = new ManagementController();
 
-        Scene scene = new Scene(controller.getView(), 1100, 760);
+        Scene scene = new Scene(controller.getView(), 850, 600);
 
         stage.setTitle("Online Course Registration - Management");
         stage.setScene(scene);
-        stage.setMinWidth(1000);
-        stage.setMinHeight(700);
+
+        stage.setWidth(850);
+        stage.setHeight(600);
+
+        stage.setMinWidth(750);
+        stage.setMinHeight(500);
 
         stage.setOnCloseRequest(event -> {
             if (controller != null) {

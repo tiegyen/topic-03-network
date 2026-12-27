@@ -12,7 +12,7 @@ public class TcpClient implements AutoCloseable
 {
 	
 	private static final String HOST = "localhost";
-	private static final int PORT = 5000;
+	private static final int PORT = 5002;
 	
 	private final Gson gson = new Gson();
 	
@@ -52,13 +52,21 @@ public class TcpClient implements AutoCloseable
 			throw new IOException("Unable to send request");
 		}
 		String responseJson = reader.readLine();
-		
-		if (responseJson == null)
-		{
-			throw new IOException("Server disconnected");
+
+		if (responseJson == null) {
+		    throw new IOException("Server disconnected");
 		}
-		
+
+		System.out.println("SERVER RAW RESPONSE: " + responseJson);
+
 		return gson.fromJson(responseJson, Response.class);
+		
+//		if (responseJson == null)
+//		{
+//			throw new IOException("Server disconnected");
+//		}
+//		
+//		return gson.fromJson(responseJson, Response.class);
 	}
 	
 	public boolean isConnected()
