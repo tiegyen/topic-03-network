@@ -1,7 +1,7 @@
-
 package com.course.registration.client.student.controller;
 
 import com.course.registration.client.service.StudentClient;
+import com.course.registration.client.udp.UdpClient;
 import com.course.registration.common.protocol.Response;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -19,6 +19,7 @@ import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -27,10 +28,12 @@ public class StudentController {
     private Stage primaryStage;
 
     private StudentClient studentClient = new StudentClient();
+    private final UdpClient udpClient = new UdpClient("127.0.0.1", 5001, 0);
 
     private final ExecutorService networkExecutor =
             Executors.newSingleThreadExecutor();
 
+    private int currentStudentId = -1;
     private String currentUsername;
 
     private Label messageLabel;
@@ -55,7 +58,6 @@ public class StudentController {
     // ================= START =================
 
     public void start(Stage primaryStage) {
-
         this.primaryStage = primaryStage;
 
         primaryStage.setTitle("Course Registration System");
@@ -69,7 +71,6 @@ public class StudentController {
     // ================= LOGIN SCREEN =================
 
     private void showLoginScreen() {
-
         Label title = new Label("Course Registration System");
         title.setFont(Font.font(25));
 
@@ -87,7 +88,6 @@ public class StudentController {
         loginButton = new Button("LOGIN");
         loginButton.setMaxWidth(Double.MAX_VALUE);
         loginButton.setPrefHeight(40);
-
         loginButton.setStyle(
                 "-fx-background-color: #2563EB;" +
                 "-fx-text-fill: white;" +
@@ -110,7 +110,6 @@ public class StudentController {
 
         form.setPadding(new Insets(25));
         form.setMaxWidth(360);
-
         form.setStyle(
                 "-fx-background-color: white;" +
                 "-fx-background-radius: 10;" +
@@ -119,33 +118,24 @@ public class StudentController {
         );
 
         VBox root = new VBox(12, title, subtitle, form);
-
         root.setAlignment(Pos.CENTER);
         root.setPadding(new Insets(30));
         root.setStyle("-fx-background-color: #F4F6F9;");
 
         loginButton.setOnAction(event -> handleLogin());
-
         passwordField.setOnAction(event -> loginButton.fire());
 
-        primaryStage.setScene(
-                new Scene(root, 900, 600)
-        );
+        primaryStage.setScene(new Scene(root, 900, 600));
     }
 
     // ================= LOGIN PROCESS =================
 
     private void handleLogin() {
-
         String username = usernameField.getText().trim();
         String password = passwordField.getText();
 
         if (username.isEmpty() || password.isEmpty()) {
-
-            messageLabel.setText(
-                    "Please enter username and password."
-            );
-
+            messageLabel.setText("Please enter username and password.");
             return;
         }
 
@@ -153,74 +143,103 @@ public class StudentController {
         messageLabel.setText("Connecting to server...");
 
         networkExecutor.execute(() -> {
-
             try {
-
                 studentClient.connect();
-
-                Response response =
-                        studentClient.login(username, password);
+                Response response = studentClient.login(username, password);
 
                 Platform.runLater(() -> {
-
                     loginButton.setDisable(false);
 
-                    if (response.isSuccess()) {
+                    if (response.isSuccess() && response.getData() != null && response.getData().isJsonObject()) {
+                        JsonObject userData = response.getData().getAsJsonObject();
+                        String role = userData.has("role") ? userData.get("role").getAsString() : "";
 
+                        if (!"STUDENT".equalsIgnoreCase(role)) {
+                            studentClient.disconnect();
+                            messageLabel.setText("Access denied. Student account required.");
+                            return;
+                        }
+
+                        currentStudentId = userData.has("userId") ? userData.get("userId").getAsInt() : -1;
                         currentUsername = username;
+
+                        startUdpNotifications(currentStudentId);
                         showDashboard();
-
                     } else {
-
                         studentClient.disconnect();
-
-                        messageLabel.setText(
-                                response.getMessage()
-                        );
+                        messageLabel.setText(response.getMessage());
                     }
                 });
 
             } catch (Exception e) {
-
                 studentClient.disconnect();
-
                 Platform.runLater(() -> {
-
                     loginButton.setDisable(false);
-
-                    messageLabel.setText(
-                            "Connection failed: " + e.getMessage()
-                    );
+                    messageLabel.setText("Connection failed: " + e.getMessage());
                 });
             }
         });
     }
 
+    // ================= UDP NOTIFICATIONS =================
+
+    private void startUdpNotifications(int studentId) {
+        if (studentId <= 0) {
+            return;
+        }
+
+        try {
+            udpClient.start(studentId, this::handleUdpNotification);
+            System.out.println("Student UDP listener started on port: " + udpClient.getLocalPort());
+        } catch (IOException e) {
+            System.err.println("Cannot start UDP listener: " + e.getMessage());
+        }
+    }
+
+    private void handleUdpNotification(String rawMessage) {
+        String displayText = formatUdpNotification(rawMessage);
+
+        Platform.runLater(() -> {
+            if (messageLabel != null) {
+                messageLabel.setText("Notification: " + displayText);
+            }
+
+            if (courseTable != null) {
+                JsonObject selectedCourse = courseTable.getSelectionModel().getSelectedItem();
+                if (selectedCourse != null) {
+                    loadSections(getInt(selectedCourse, "courseId"));
+                }
+            }
+
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Course Notification");
+            alert.setHeaderText("New Course Section Opened");
+            alert.setContentText(displayText);
+            alert.show();
+        });
+    }
+
+    private String formatUdpNotification(String rawMessage) {
+        String[] parts = rawMessage.split("\\|", -1);
+        if (parts.length >= 4 && "COURSE_OPENED".equals(parts[0])) {
+            return "Section " + parts[2] + " (ID: " + parts[1] + ") - "
+                    + parts[3] + " is now OPEN for registration!";
+        }
+        return rawMessage;
+    }
+
     // ================= DASHBOARD =================
 
     private void showDashboard() {
-
         Label title = new Label("Course Registration System");
         title.setFont(Font.font(23));
 
-        Label welcome = new Label(
-                "Welcome, " + currentUsername + "!"
-        );
-
+        Label welcome = new Label("Welcome, " + currentUsername + "!");
         Button logoutButton = new Button("Logout");
 
-        HBox header = new HBox(
-                15,
-                new VBox(5, title, welcome),
-                logoutButton
-        );
-
+        HBox header = new HBox(15, new VBox(5, title, welcome), logoutButton);
         header.setAlignment(Pos.CENTER_LEFT);
-
-        HBox.setHgrow(
-                header.getChildren().get(0),
-                Priority.ALWAYS
-        );
+        HBox.setHgrow(header.getChildren().get(0), Priority.ALWAYS);
 
         logoutButton.setOnAction(event -> logout());
 
@@ -236,59 +255,28 @@ public class StudentController {
         sectionTable.setItems(sections);
         registrationTable.setItems(registrations);
 
-        courseTable.setPlaceholder(
-                new Label("No courses available")
-        );
-
-        sectionTable.setPlaceholder(
-                new Label("Select a course to view sections")
-        );
-
-        registrationTable.setPlaceholder(
-                new Label("You have no registered sections")
-        );
+        courseTable.setPlaceholder(new Label("No courses available"));
+        sectionTable.setPlaceholder(new Label("Select a course to view sections"));
+        registrationTable.setPlaceholder(new Label("You have no registered sections"));
 
         courseTable.getSelectionModel()
                 .selectedItemProperty()
                 .addListener((obs, oldValue, newValue) -> {
-
                     if (newValue != null) {
-
-                        int courseId =
-                                getInt(newValue, "courseId");
-
+                        int courseId = getInt(newValue, "courseId");
                         loadSections(courseId);
                     }
                 });
 
-        Button registerButton =
-                new Button("Register Selected Section");
+        Button registerButton = new Button("Register Selected Section");
+        Button cancelButton = new Button("Cancel Selected Registration");
+        Button refreshButton = new Button("Refresh");
 
-        Button cancelButton =
-                new Button("Cancel Selected Registration");
+        registerButton.setOnAction(event -> registerSelectedSection());
+        cancelButton.setOnAction(event -> cancelSelectedRegistration());
+        refreshButton.setOnAction(event -> refreshDashboard());
 
-        Button refreshButton =
-                new Button("Refresh");
-
-        registerButton.setOnAction(
-                event -> registerSelectedSection()
-        );
-
-        cancelButton.setOnAction(
-                event -> cancelSelectedRegistration()
-        );
-
-        refreshButton.setOnAction(
-                event -> refreshDashboard()
-        );
-
-        HBox actionButtons = new HBox(
-                10,
-                registerButton,
-                cancelButton,
-                refreshButton
-        );
-
+        HBox actionButtons = new HBox(10, registerButton, cancelButton, refreshButton);
         actionButtons.setAlignment(Pos.CENTER_LEFT);
 
         Label courseLabel = new Label("Available Courses");
@@ -314,11 +302,9 @@ public class StudentController {
                 registrationTable,
                 messageLabel
         );
-
         content.setPadding(new Insets(20));
 
         VBox root = new VBox(15, header, content);
-
         root.setPadding(new Insets(20));
         root.setStyle("-fx-background-color: #F4F6F9;");
 
@@ -327,9 +313,7 @@ public class StudentController {
         VBox.setVgrow(sectionTable, Priority.ALWAYS);
         VBox.setVgrow(registrationTable, Priority.ALWAYS);
 
-        primaryStage.setScene(
-                new Scene(root, 1100, 850)
-        );
+        primaryStage.setScene(new Scene(root, 1100, 850));
 
         refreshDashboard();
     }
@@ -337,7 +321,6 @@ public class StudentController {
     // ================= TABLE CONFIGURATION =================
 
     private void createCourseTable() {
-
         addColumn(courseTable, "Course ID", "courseId");
         addColumn(courseTable, "Code", "courseCode");
         addColumn(courseTable, "Course Name", "courseName");
@@ -345,7 +328,6 @@ public class StudentController {
     }
 
     private void createSectionTable() {
-
         addColumn(sectionTable, "Section ID", "sectionId");
         addColumn(sectionTable, "Section Code", "sectionCode");
         addColumn(sectionTable, "Semester", "semester");
@@ -355,13 +337,7 @@ public class StudentController {
     }
 
     private void createRegistrationTable() {
-
-        addColumn(
-                registrationTable,
-                "Registration ID",
-                "registrationId"
-        );
-
+        addColumn(registrationTable, "Registration ID", "registrationId");
         addColumn(registrationTable, "Course", "courseCode");
         addColumn(registrationTable, "Course Name", "courseName");
         addColumn(registrationTable, "Section", "sectionCode");
@@ -370,65 +346,35 @@ public class StudentController {
         addColumn(registrationTable, "Status", "status");
     }
 
-    private void addColumn(
-            TableView<JsonObject> table,
-            String title,
-            String field
-    ) {
-
-        TableColumn<JsonObject, String> column =
-                new TableColumn<>(title);
-
+    private void addColumn(TableView<JsonObject> table, String title, String field) {
+        TableColumn<JsonObject, String> column = new TableColumn<>(title);
         column.setCellValueFactory(cell -> {
-
             JsonElement value = cell.getValue().get(field);
-
             return new SimpleStringProperty(
-                    value == null || value.isJsonNull()
-                            ? ""
-                            : value.getAsString()
+                    value == null || value.isJsonNull() ? "" : value.getAsString()
             );
         });
-
         column.setPrefWidth(120);
-
         table.getColumns().add(column);
     }
 
     // ================= LOAD DATA =================
 
     private void refreshDashboard() {
-
         networkExecutor.execute(() -> {
-
             try {
+                Response courseResponse = studentClient.getCourses();
+                Response registrationResponse = studentClient.getRegistrations();
 
-                Response courseResponse =
-                        studentClient.getCourses();
-
-                Response registrationResponse =
-                        studentClient.getRegistrations();
-
-                if (!courseResponse.isSuccess()
-                        || !registrationResponse.isSuccess()) {
-
-                    Platform.runLater(() ->
-                            messageLabel.setText(
-                                    "Unable to load dashboard data."
-                            )
-                    );
-
+                if (!courseResponse.isSuccess() || !registrationResponse.isSuccess()) {
+                    Platform.runLater(() -> messageLabel.setText("Unable to load dashboard data."));
                     return;
                 }
 
-                JsonArray courseData =
-                        courseResponse.getData().getAsJsonArray();
-
-                JsonArray registrationData =
-                        registrationResponse.getData().getAsJsonArray();
+                JsonArray courseData = courseResponse.getData().getAsJsonArray();
+                JsonArray registrationData = registrationResponse.getData().getAsJsonArray();
 
                 Platform.runLater(() -> {
-
                     courses.clear();
                     registrations.clear();
                     sections.clear();
@@ -441,61 +387,38 @@ public class StudentController {
                         registrations.add(element.getAsJsonObject());
                     }
 
-                    messageLabel.setText(
-                            "Dashboard data loaded successfully."
-                    );
+                    messageLabel.setText("Dashboard data loaded successfully.");
                 });
 
             } catch (Exception e) {
-
-                Platform.runLater(() ->
-                        messageLabel.setText(
-                                "Error: " + e.getMessage()
-                        )
-                );
+                Platform.runLater(() -> messageLabel.setText("Error: " + e.getMessage()));
             }
         });
     }
 
     private void loadSections(int courseId) {
-
         networkExecutor.execute(() -> {
-
             try {
-
-                Response response =
-                        studentClient.getCourseSections(courseId);
+                Response response = studentClient.getCourseSections(courseId);
 
                 Platform.runLater(() -> {
-
                     sections.clear();
 
                     if (!response.isSuccess()) {
-
-                        messageLabel.setText(
-                                response.getMessage()
-                        );
-
+                        messageLabel.setText(response.getMessage());
                         return;
                     }
 
-                    JsonArray data =
-                            response.getData().getAsJsonArray();
-
+                    JsonArray data = response.getData().getAsJsonArray();
                     for (JsonElement element : data) {
                         sections.add(element.getAsJsonObject());
                     }
 
-                    messageLabel.setText(
-                            "Course sections loaded."
-                    );
+                    messageLabel.setText("Course sections loaded.");
                 });
 
             } catch (Exception e) {
-
-                Platform.runLater(() ->
-                        messageLabel.setText(e.getMessage())
-                );
+                Platform.runLater(() -> messageLabel.setText(e.getMessage()));
             }
         });
     }
@@ -503,42 +426,25 @@ public class StudentController {
     // ================= REGISTER =================
 
     private void registerSelectedSection() {
-
-        JsonObject selected =
-                sectionTable.getSelectionModel().getSelectedItem();
-
+        JsonObject selected = sectionTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-
-            messageLabel.setText(
-                    "Please select a course section."
-            );
-
+            messageLabel.setText("Please select a course section.");
             return;
         }
 
         int sectionId = getInt(selected, "sectionId");
 
         networkExecutor.execute(() -> {
-
             try {
-
-                Response response =
-                        studentClient.registerSection(sectionId);
-
+                Response response = studentClient.registerSection(sectionId);
                 Platform.runLater(() -> {
-
                     messageLabel.setText(response.getMessage());
-
                     if (response.isSuccess()) {
                         refreshDashboard();
                     }
                 });
-
             } catch (Exception e) {
-
-                Platform.runLater(() ->
-                        messageLabel.setText(e.getMessage())
-                );
+                Platform.runLater(() -> messageLabel.setText(e.getMessage()));
             }
         });
     }
@@ -546,42 +452,25 @@ public class StudentController {
     // ================= CANCEL =================
 
     private void cancelSelectedRegistration() {
-
-        JsonObject selected =
-                registrationTable.getSelectionModel().getSelectedItem();
-
+        JsonObject selected = registrationTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-
-            messageLabel.setText(
-                    "Please select a registration to cancel."
-            );
-
+            messageLabel.setText("Please select a registration to cancel.");
             return;
         }
 
         int sectionId = getInt(selected, "sectionId");
 
         networkExecutor.execute(() -> {
-
             try {
-
-                Response response =
-                        studentClient.cancelRegistration(sectionId);
-
+                Response response = studentClient.cancelRegistration(sectionId);
                 Platform.runLater(() -> {
-
                     messageLabel.setText(response.getMessage());
-
                     if (response.isSuccess()) {
                         refreshDashboard();
                     }
                 });
-
             } catch (Exception e) {
-
-                Platform.runLater(() ->
-                        messageLabel.setText(e.getMessage())
-                );
+                Platform.runLater(() -> messageLabel.setText(e.getMessage()));
             }
         });
     }
@@ -589,11 +478,11 @@ public class StudentController {
     // ================= LOGOUT =================
 
     private void logout() {
-
+        udpClient.close();
         studentClient.disconnect();
-
         studentClient = new StudentClient();
 
+        currentStudentId = -1;
         currentUsername = null;
 
         courses.clear();
@@ -606,14 +495,13 @@ public class StudentController {
     // ================= HELPER =================
 
     private int getInt(JsonObject object, String field) {
-
         return object.get(field).getAsInt();
     }
 
     // ================= SHUTDOWN =================
 
     public void shutdown() {
-
+        udpClient.close();
         studentClient.disconnect();
         networkExecutor.shutdownNow();
     }

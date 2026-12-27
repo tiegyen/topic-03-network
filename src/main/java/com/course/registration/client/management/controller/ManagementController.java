@@ -1,4 +1,3 @@
-
 package com.course.registration.client.management.controller;
 
 import com.course.registration.client.service.ManagementService;
@@ -16,34 +15,28 @@ import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ManagementController {
 
-    // TODO: ManagementService sử dụng TcpClient có sẵn của project.
-    // Không tạo thêm một TcpClient khác ở Controller.
     private final ManagementService service = new ManagementService();
-
-    // Chạy network request ở background thread để không block JavaFX UI.
-    private final ExecutorService executor =
-            Executors.newSingleThreadExecutor();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean isShutdown = new AtomicBoolean(false);
 
     private final BorderPane root = new BorderPane();
-
     private final Label statusLabel = new Label("Ready");
 
     private final TextField usernameField = new TextField();
     private final PasswordField passwordField = new PasswordField();
 
     private final ComboBox<JsonObject> courseBox = new ComboBox<>();
-
     private final TableView<JsonObject> sectionTable = new TableView<>();
     private final TableView<JsonObject> registrationTable = new TableView<>();
-
     private final TextField capacityField = new TextField();
 
     private String username;
@@ -58,13 +51,19 @@ public class ManagementController {
         return root;
     }
 
+    public int getUserId() {
+        return userId;
+    }
+
     // =========================================================
     // LOGIN
     // =========================================================
 
     private void showLogin() {
+        root.setTop(null); 
 
         Label title = new Label("Management Login");
+        title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
 
         usernameField.setPromptText("Username");
         passwordField.setPromptText("Password");
@@ -88,7 +87,6 @@ public class ManagementController {
     }
 
     private void handleLogin() {
-
         String user = usernameField.getText().trim();
         String password = passwordField.getText();
 
@@ -101,32 +99,24 @@ public class ManagementController {
 
         executor.submit(() -> {
             try {
-                // TODO 1:
-                // Kết nối TCP tới server trước khi gửi LOGIN request.
                 service.connect();
-
                 Response response = service.login(user, password);
 
                 Platform.runLater(() -> {
-
                     if (!isSuccess(response)) {
                         statusLabel.setText(getMessage(response));
                         return;
                     }
 
                     JsonObject data = getDataObject(response);
-
                     if (data == null) {
                         statusLabel.setText("Invalid login response.");
                         return;
                     }
 
-                    // TODO 2:
-                    // Kiểm tra role do server trả về.
-                    // Chỉ cho phép tài khoản MANAGEMENT truy cập dashboard.
                     String role = getString(data, "role");
-
                     if (!"MANAGEMENT".equalsIgnoreCase(role)) {
+                        service.close();
                         statusLabel.setText("Access denied. Management account required.");
                         return;
                     }
@@ -151,8 +141,8 @@ public class ManagementController {
     // =========================================================
 
     private void showDashboard() {
-
         Label title = new Label("Management Dashboard");
+        title.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
 
         Label welcomeLabel = new Label(
                 "Welcome, " + (username == null ? "" : username)
@@ -161,27 +151,16 @@ public class ManagementController {
         Button logoutButton = new Button("Logout");
         logoutButton.setOnAction(e -> handleLogout());
 
-        HBox header = new HBox(
-                15,
-                title,
-                welcomeLabel,
-                logoutButton
-        );
+        HBox header = new HBox(15, title, welcomeLabel, logoutButton);
+        header.setPadding(new Insets(0, 0, 10, 0));
 
         // Course selection
         courseBox.setPromptText("Select a course");
         courseBox.setPrefWidth(300);
-
-        // TODO 3:
-        // Hiển thị danh sách course do server trả về.
-        // Khi chọn course, tự động gọi loadSections().
-
         courseBox.setOnAction(e -> loadSections());
 
-        // Section table
+        // Tables
         setupSectionTable();
-
-        // Registration table
         setupRegistrationTable();
 
         // Section actions
@@ -193,21 +172,10 @@ public class ManagementController {
         capacityField.setPromptText("New capacity");
         capacityField.setPrefWidth(120);
 
-        openButton.setOnAction(e ->
-                runSectionAction("OPEN")
-        );
-
-        closeButton.setOnAction(e ->
-                runSectionAction("CLOSE")
-        );
-
-        updateCapacityButton.setOnAction(e ->
-                updateCapacity()
-        );
-
-        viewRegistrationButton.setOnAction(e ->
-                loadRegistrations()
-        );
+        openButton.setOnAction(e -> runSectionAction("OPEN"));
+        closeButton.setOnAction(e -> runSectionAction("CLOSE"));
+        updateCapacityButton.setOnAction(e -> updateCapacity());
+        viewRegistrationButton.setOnAction(e -> loadRegistrations());
 
         HBox actionBar = new HBox(
                 10,
@@ -231,20 +199,19 @@ public class ManagementController {
         );
 
         content.setPadding(new Insets(15));
-
-        VBox.setVgrow(sectionTable, javafx.scene.layout.Priority.ALWAYS);
-        VBox.setVgrow(registrationTable, javafx.scene.layout.Priority.ALWAYS);
+        VBox.setVgrow(sectionTable, Priority.ALWAYS);
+        VBox.setVgrow(registrationTable, Priority.ALWAYS);
 
         root.setTop(header);
         root.setCenter(content);
     }
 
     // =========================================================
-    // SECTION TABLE
+    // SECTION & REGISTRATION TABLES
     // =========================================================
 
+    @SuppressWarnings("deprecation")
     private void setupSectionTable() {
-
         sectionTable.getColumns().clear();
 
         addColumn(sectionTable, "Section ID", "sectionId");
@@ -253,21 +220,12 @@ public class ManagementController {
         addColumn(sectionTable, "Enrolled", "enrolledCount");
         addColumn(sectionTable, "Status", "status");
 
-        sectionTable.setColumnResizePolicy(
-                TableView.CONSTRAINED_RESIZE_POLICY
-        );
-
-        sectionTable.setPlaceholder(
-                new Label("No sections available.")
-        );
+        sectionTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        sectionTable.setPlaceholder(new Label("No sections available."));
     }
 
-    // =========================================================
-    // REGISTRATION TABLE
-    // =========================================================
-
+    @SuppressWarnings("deprecation")
     private void setupRegistrationTable() {
-
         registrationTable.getColumns().clear();
 
         addColumn(registrationTable, "Registration ID", "registrationId");
@@ -276,33 +234,15 @@ public class ManagementController {
         addColumn(registrationTable, "Status", "status");
         addColumn(registrationTable, "Registered At", "registeredAt");
 
-        registrationTable.setColumnResizePolicy(
-                TableView.CONSTRAINED_RESIZE_POLICY
-        );
-
-        registrationTable.setPlaceholder(
-                new Label("No registrations available.")
-        );
+        registrationTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        registrationTable.setPlaceholder(new Label("No registrations available."));
     }
 
-    private void addColumn(
-            TableView<JsonObject> table,
-            String title,
-            String field
-    ) {
-
-        TableColumn<JsonObject, String> column =
-                new TableColumn<>(title);
-
-        column.setCellValueFactory(cell -> {
-
-            JsonObject row = cell.getValue();
-
-            String value = getString(row, field);
-
-            return new SimpleStringProperty(value);
-        });
-
+    private void addColumn(TableView<JsonObject> table, String title, String field) {
+        TableColumn<JsonObject, String> column = new TableColumn<>(title);
+        column.setCellValueFactory(cell ->
+                new SimpleStringProperty(getString(cell.getValue(), field))
+        );
         table.getColumns().add(column);
     }
 
@@ -311,32 +251,25 @@ public class ManagementController {
     // =========================================================
 
     private void loadCourses() {
-
         statusLabel.setText("Loading courses...");
 
         executor.submit(() -> {
             try {
-                // TODO 4:
-                // Gửi GET_COURSES request tới server thông qua ManagementService.
                 Response response = service.getCourses();
 
                 Platform.runLater(() -> {
-
                     if (!isSuccess(response)) {
                         statusLabel.setText(getMessage(response));
                         return;
                     }
 
                     JsonArray courses = getDataArray(response);
-
                     if (courses == null) {
                         statusLabel.setText("Invalid course response.");
                         return;
                     }
 
-                    ObservableList<JsonObject> items =
-                            FXCollections.observableArrayList();
-
+                    ObservableList<JsonObject> items = FXCollections.observableArrayList();
                     for (JsonElement element : courses) {
                         if (element.isJsonObject()) {
                             items.add(element.getAsJsonObject());
@@ -345,18 +278,11 @@ public class ManagementController {
 
                     courseBox.setItems(items);
 
-                    // TODO 5:
-                    // Hiển thị tên course trong ComboBox.
                     courseBox.setCellFactory(list -> new ListCell<>() {
                         @Override
                         protected void updateItem(JsonObject item, boolean empty) {
                             super.updateItem(item, empty);
-
-                            if (empty || item == null) {
-                                setText(null);
-                            } else {
-                                setText(getCourseDisplayName(item));
-                            }
+                            setText(empty || item == null ? null : getCourseDisplayName(item));
                         }
                     });
 
@@ -364,12 +290,7 @@ public class ManagementController {
                         @Override
                         protected void updateItem(JsonObject item, boolean empty) {
                             super.updateItem(item, empty);
-
-                            if (empty || item == null) {
-                                setText(null);
-                            } else {
-                                setText(getCourseDisplayName(item));
-                            }
+                            setText(empty || item == null ? null : getCourseDisplayName(item));
                         }
                     });
 
@@ -393,41 +314,31 @@ public class ManagementController {
     // =========================================================
 
     private void loadSections() {
-
         JsonObject selectedCourse = courseBox.getValue();
-
         if (selectedCourse == null) {
             return;
         }
 
         int courseId = getInt(selectedCourse, "courseId");
-
         statusLabel.setText("Loading sections...");
 
         executor.submit(() -> {
             try {
-                // TODO 6:
-                // Lấy courseId của course đang chọn.
-                // Gửi GET_COURSE_SECTIONS request tới server.
                 Response response = service.getCourseSections(courseId);
 
                 Platform.runLater(() -> {
-
                     if (!isSuccess(response)) {
                         statusLabel.setText(getMessage(response));
                         return;
                     }
 
                     JsonArray sections = getDataArray(response);
-
                     if (sections == null) {
                         statusLabel.setText("Invalid section response.");
                         return;
                     }
 
-                    ObservableList<JsonObject> items =
-                            FXCollections.observableArrayList();
-
+                    ObservableList<JsonObject> items = FXCollections.observableArrayList();
                     for (JsonElement element : sections) {
                         if (element.isJsonObject()) {
                             items.add(element.getAsJsonObject());
@@ -435,9 +346,7 @@ public class ManagementController {
                     }
 
                     sectionTable.setItems(items);
-
                     registrationTable.getItems().clear();
-
                     statusLabel.setText("Sections loaded: " + items.size());
                 });
 
@@ -454,38 +363,24 @@ public class ManagementController {
     // =========================================================
 
     private void runSectionAction(String action) {
-
-        JsonObject selectedSection =
-                sectionTable.getSelectionModel().getSelectedItem();
-
+        JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
         if (selectedSection == null) {
             statusLabel.setText("Please select a section.");
             return;
         }
 
         int sectionId = getInt(selectedSection, "sectionId");
-
         statusLabel.setText(action + " section...");
 
         executor.submit(() -> {
             try {
-                Response response;
-
-                // TODO 7:
-                // OPEN: gửi OPEN_SECTION request.
-                // CLOSE: gửi CLOSE_SECTION request.
-                if ("OPEN".equals(action)) {
-                    response = service.openSection(sectionId);
-                } else {
-                    response = service.closeSection(sectionId);
-                }
+                Response response = "OPEN".equals(action)
+                        ? service.openSection(sectionId)
+                        : service.closeSection(sectionId);
 
                 Platform.runLater(() -> {
-
                     statusLabel.setText(getMessage(response));
-
                     if (isSuccess(response)) {
-                        // Refresh section data after successful operation.
                         loadSections();
                     }
                 });
@@ -503,53 +398,39 @@ public class ManagementController {
     // =========================================================
 
     private void updateCapacity() {
-
-        JsonObject selectedSection =
-                sectionTable.getSelectionModel().getSelectedItem();
-
+        JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
         if (selectedSection == null) {
             statusLabel.setText("Please select a section.");
             return;
         }
 
         String capacityText = capacityField.getText().trim();
-
         if (capacityText.isEmpty()) {
             statusLabel.setText("Please enter new capacity.");
             return;
         }
 
         int newCapacity;
-
         try {
             newCapacity = Integer.parseInt(capacityText);
-
             if (newCapacity <= 0) {
                 statusLabel.setText("Capacity must be greater than zero.");
                 return;
             }
-
         } catch (NumberFormatException ex) {
             statusLabel.setText("Capacity must be a valid number.");
             return;
         }
 
         int sectionId = getInt(selectedSection, "sectionId");
-
         statusLabel.setText("Updating capacity...");
 
         executor.submit(() -> {
             try {
-                // TODO 8:
-                // Gửi request cập nhật capacity tới server.
-                // Server cần kiểm tra capacity mới có hợp lệ không.
-                Response response =
-                        service.updateCapacity(sectionId, newCapacity);
+                Response response = service.updateCapacity(sectionId, newCapacity);
 
                 Platform.runLater(() -> {
-
                     statusLabel.setText(getMessage(response));
-
                     if (isSuccess(response)) {
                         capacityField.clear();
                         loadSections();
@@ -569,43 +450,32 @@ public class ManagementController {
     // =========================================================
 
     private void loadRegistrations() {
-
-        JsonObject selectedSection =
-                sectionTable.getSelectionModel().getSelectedItem();
-
+        JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
         if (selectedSection == null) {
             statusLabel.setText("Please select a section.");
             return;
         }
 
         int sectionId = getInt(selectedSection, "sectionId");
-
         statusLabel.setText("Loading registrations...");
 
         executor.submit(() -> {
             try {
-                // TODO 9:
-                // Gửi GET_SECTION_REGISTRATIONS request tới server.
-                Response response =
-                        service.getSectionRegistrations(sectionId);
+                Response response = service.getSectionRegistrations(sectionId);
 
                 Platform.runLater(() -> {
-
                     if (!isSuccess(response)) {
                         statusLabel.setText(getMessage(response));
                         return;
                     }
 
                     JsonArray registrations = getDataArray(response);
-
                     if (registrations == null) {
                         statusLabel.setText("Invalid registration response.");
                         return;
                     }
 
-                    ObservableList<JsonObject> items =
-                            FXCollections.observableArrayList();
-
+                    ObservableList<JsonObject> items = FXCollections.observableArrayList();
                     for (JsonElement element : registrations) {
                         if (element.isJsonObject()) {
                             items.add(element.getAsJsonObject());
@@ -613,10 +483,7 @@ public class ManagementController {
                     }
 
                     registrationTable.setItems(items);
-
-                    statusLabel.setText(
-                            "Registrations loaded: " + items.size()
-                    );
+                    statusLabel.setText("Registrations loaded: " + items.size());
                 });
 
             } catch (Exception ex) {
@@ -628,14 +495,10 @@ public class ManagementController {
     }
 
     // =========================================================
-    // LOGOUT
+    // LOGOUT & SHUTDOWN
     // =========================================================
 
     private void handleLogout() {
-
-        // TODO 10:
-        // Nếu có UDP listener riêng cho Management thì đóng tại đây.
-        // Đóng TCP connection hiện tại.
         service.close();
 
         username = null;
@@ -647,83 +510,61 @@ public class ManagementController {
 
         usernameField.clear();
         passwordField.clear();
+        capacityField.clear();
 
         statusLabel.setText("Logged out.");
-
         showLogin();
     }
 
+    public void shutdown() {
+        if (isShutdown.compareAndSet(false, true)) {
+            executor.shutdownNow();
+            service.close();
+        }
+    }
+
     // =========================================================
-    // RESPONSE HELPERS
+    // RESPONSE & JSON HELPERS
     // =========================================================
 
     private boolean isSuccess(Response response) {
-
         return response != null && response.isSuccess();
     }
 
     private String getMessage(Response response) {
-
         if (response == null) {
             return "No response from server.";
         }
-
-        return response.getMessage() == null
-                ? "Unknown response."
-                : response.getMessage();
+        return response.getMessage() == null ? "Unknown response." : response.getMessage();
     }
 
     private JsonObject getDataObject(Response response) {
-
         if (response == null || response.getData() == null) {
             return null;
         }
-
         JsonElement data = response.getData();
-
-        if (!data.isJsonObject()) {
-            return null;
-        }
-
-        return data.getAsJsonObject();
+        return data.isJsonObject() ? data.getAsJsonObject() : null;
     }
 
     private JsonArray getDataArray(Response response) {
-
         if (response == null || response.getData() == null) {
             return null;
         }
-
         JsonElement data = response.getData();
-
-        if (!data.isJsonArray()) {
-            return null;
-        }
-
-        return data.getAsJsonArray();
+        return data.isJsonArray() ? data.getAsJsonArray() : null;
     }
 
-    // =========================================================
-    // JSON HELPERS
-    // =========================================================
-
     private String getString(JsonObject object, String key) {
-
-        if (object == null || !object.has(key)
-                || object.get(key).isJsonNull()) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()) {
             return "";
         }
-
         return object.get(key).getAsString();
     }
 
     private int getInt(JsonObject object, String key) {
-
-        if (object == null || !object.has(key)
-                || object.get(key).isJsonNull()) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()) {
             return 0;
         }
-
         try {
             return object.get(key).getAsInt();
         } catch (Exception ex) {
@@ -732,27 +573,8 @@ public class ManagementController {
     }
 
     private String getCourseDisplayName(JsonObject course) {
-
         String courseCode = getString(course, "courseCode");
         String courseName = getString(course, "courseName");
-
-        if (courseCode.isEmpty()) {
-            return courseName;
-        }
-
-        return courseCode + " - " + courseName;
-    }
-
-    // =========================================================
-    // SHUTDOWN
-    // =========================================================
-
-    public void shutdown() {
-
-        // TODO 11:
-        // Đảm bảo gọi khi đóng ManagementApp.
-        // Không để background executor hoặc TCP connection tồn tại.
-        executor.shutdownNow();
-        service.close();
+        return courseCode.isEmpty() ? courseName : courseCode + " - " + courseName;
     }
 }

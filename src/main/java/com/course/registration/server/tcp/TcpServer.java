@@ -1,5 +1,7 @@
 package com.course.registration.server.tcp;
 
+import com.course.registration.server.udp.UDPServer;
+
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -8,42 +10,41 @@ import java.util.concurrent.Executors;
 
 public class TcpServer {
 
-    public static void main(String[] args) 
-    {
+    private static final int PORT = 5000;
+    private static final int MAX_CLIENT = 20;
+
+    private final ExecutorService clientPool =
+            Executors.newFixedThreadPool(MAX_CLIENT);
+    private final UDPServer udpServer;
+
+    public TcpServer() {
+        this(null);
+    }
+
+    public TcpServer(UDPServer udpServer) {
+        this.udpServer = udpServer;
+    }
+
+    public static void main(String[] args) {
         TcpServer server = new TcpServer();
         server.start();
     }
 
-    private static final int PORT = 5000;
-    private static final int MAX_CLIENT = 20;
+    public void start() {
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            System.out.println("TCP server is running on port " + PORT);
 
-    private final ExecutorService clientPool = 
-        Executors.newFixedThreadPool(MAX_CLIENT);
+            while (true) {
+                Socket clientSocket = serverSocket.accept();
+                System.out.println("Client connected : " + clientSocket.getInetAddress());
 
-    public void start()
-    {
-    try (ServerSocket serverSocket = new ServerSocket(PORT))
-    {
-        System.out.println("TCP server is running on port " + PORT);
-
-        while (true)
-        {
-            Socket clientSocket = serverSocket.accept();
-
-            System.out.println("Client connected : " + clientSocket.getInetAddress());
-        
-            ClientHandler clientHandler = new ClientHandler(clientSocket);
-
-            clientPool.execute(clientHandler);
-
+                ClientHandler clientHandler = new ClientHandler(clientSocket, udpServer);
+                clientPool.execute(clientHandler);
+            }
+        } catch (IOException e) {
+            System.err.println("TCP server error: " + e.getMessage());
+        } finally {
+            clientPool.shutdown();
         }
-    } catch (IOException e)
-    {
-        System.err.println("TCP server error: " + e.getMessage());
     }
-    clientPool.shutdown();
-    
-}
-
-
 }

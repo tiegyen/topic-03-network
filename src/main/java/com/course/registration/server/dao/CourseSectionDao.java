@@ -12,9 +12,7 @@ import java.util.List;
 
 public class CourseSectionDao {
 
-    public List<CourseSection> getSectionsByCourseId(int courseId)
-            throws SQLException {
-
+    public List<CourseSection> getSectionsByCourseId(int courseId) throws SQLException {
         List<CourseSection> sections = new ArrayList<>();
 
         String sql = """
@@ -26,18 +24,13 @@ public class CourseSectionDao {
                 """;
 
         try (
-                Connection connection = DatabaseConnection.getConnection();
-
-                PreparedStatement statement =
-                        connection.prepareStatement(sql)
+            Connection connection = DatabaseConnection.getConnection();
+            PreparedStatement statement = connection.prepareStatement(sql)
         ) {
-
             statement.setInt(1, courseId);
 
             try (ResultSet resultSet = statement.executeQuery()) {
-
                 while (resultSet.next()) {
-
                     CourseSection section = new CourseSection(
                             resultSet.getInt("section_id"),
                             resultSet.getString("section_code"),
@@ -47,12 +40,65 @@ public class CourseSectionDao {
                             resultSet.getString("status"),
                             resultSet.getInt("course_id")
                     );
-
                     sections.add(section);
                 }
             }
         }
 
         return sections;
+    }
+
+    public boolean updateSectionStatus(int sectionId, String status) throws SQLException {
+        String sql = "UPDATE course_sections SET status = ? WHERE section_id = ?";
+
+        try (
+            Connection connection = DatabaseConnection.getConnection();
+            PreparedStatement statement = connection.prepareStatement(sql)
+        ) {
+            statement.setString(1, status);
+            statement.setInt(2, sectionId);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    public boolean updateMaxCapacity(int sectionId, int newCapacity) throws SQLException {
+        String sql = "UPDATE course_sections SET max_capacity = ? WHERE section_id = ?";
+
+        try (
+            Connection connection = DatabaseConnection.getConnection();
+            PreparedStatement statement = connection.prepareStatement(sql)
+        ) {
+            statement.setInt(1, newCapacity);
+            statement.setInt(2, sectionId);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    /**
+     * Tra ve mang 2 phan tu: [sectionCode, courseName] de gui thong bao UDP.
+     */
+    public String[] getSectionNotificationInfo(int sectionId) throws SQLException {
+        String sql = """
+                SELECT cs.section_code, c.course_name
+                FROM course_sections cs
+                JOIN courses c ON cs.course_id = c.course_id
+                WHERE cs.section_id = ?
+                """;
+
+        try (
+            Connection connection = DatabaseConnection.getConnection();
+            PreparedStatement statement = connection.prepareStatement(sql)
+        ) {
+            statement.setInt(1, sectionId);
+            try (ResultSet rs = statement.executeQuery()) {
+                if (rs.next()) {
+                    return new String[] {
+                        rs.getString("section_code"),
+                        rs.getString("course_name")
+                    };
+                }
+            }
+        }
+        return null;
     }
 }
