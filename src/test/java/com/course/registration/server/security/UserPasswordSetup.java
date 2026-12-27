@@ -20,7 +20,7 @@ public class UserPasswordSetup {
         String[][] accounts = {
                 {"admin01", "admin123"},
                 {"student01", "student123"},
-                {"student02", "student456"}
+                {"student02", "student123"}
         };
 
         try (Connection connection = DatabaseConnection.getConnection();

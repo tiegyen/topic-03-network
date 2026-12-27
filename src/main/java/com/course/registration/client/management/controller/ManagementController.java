@@ -216,7 +216,7 @@ public class ManagementController {
 
         addColumn(sectionTable, "Section ID", "sectionId");
         addColumn(sectionTable, "Section Code", "sectionCode");
-        addColumn(sectionTable, "Capacity", "capacity");
+        addColumn(sectionTable, "Capacity", "maxCapacity");
         addColumn(sectionTable, "Enrolled", "enrolledCount");
         addColumn(sectionTable, "Status", "status");
 

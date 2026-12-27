@@ -111,6 +111,8 @@ public class ClientHandler implements Runnable {
                 return handleCloseSection(request);
             case UPDATE_SECTION_CAPACITY:
                 return handleUpdateCapacity(request);
+            case GET_SECTION_REGISTRATIONS:
+                return handleGetSectionRegistrations(request);
             default:
                 return new Response(false, "This function has not been added yet.", null);
         }
@@ -418,4 +420,103 @@ public class ClientHandler implements Runnable {
             return new Response(false, "Unable to update capacity.", null);
         }
     }
+    
+    private Response handleGetSectionRegistrations(Request request) {
+
+        if (authenticatedUser == null
+                || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
+
+            return new Response(
+                    false,
+                    "Management permission required.",
+                    null
+            );
+        }
+
+        try {
+            JsonObject data = request.getData();
+
+            if (data == null
+                    || !data.has("sectionId")
+                    || data.get("sectionId").isJsonNull()
+                    || !data.get("sectionId").isJsonPrimitive()
+                    || !data.get("sectionId")
+                            .getAsJsonPrimitive().isNumber()) {
+
+                return new Response(
+                        false,
+                        "Valid sectionId is required.",
+                        null
+                );
+            }
+
+            int sectionId = data.get("sectionId").getAsInt();
+
+            if (sectionId <= 0) {
+                return new Response(
+                        false,
+                        "Invalid section ID.",
+                        null
+                );
+            }
+
+            var registrations =
+                    registrationService.getRegistrationsBySectionId(sectionId);
+
+            JsonArray registrationArray = new JsonArray();
+
+            for (var registration : registrations) {
+
+                JsonObject item = new JsonObject();
+
+                item.addProperty(
+                        "registrationId",
+                        (Integer) registration.get("registrationId")
+                );
+
+                item.addProperty(
+                        "studentId",
+                        (Integer) registration.get("studentId")
+                );
+
+                item.addProperty(
+                        "studentName",
+                        (String) registration.get("studentName")
+                );
+
+                item.addProperty(
+                        "status",
+                        (String) registration.get("status")
+                );
+
+                item.addProperty(
+                        "registeredAt",
+                        (String) registration.get("registeredAt")
+                );
+
+                registrationArray.add(item);
+            }
+
+            return new Response(
+                    true,
+                    "Section registrations retrieved successfully.",
+                    registrationArray
+            );
+
+        } catch (IllegalArgumentException e) {
+
+            return new Response(false, e.getMessage(), null);
+
+        } catch (SQLException e) {
+
+            e.printStackTrace();
+
+            return new Response(
+                    false,
+                    "Unable to retrieve section registrations.",
+                    null
+            );
+        }
+    }
+    
 }

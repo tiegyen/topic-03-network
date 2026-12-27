@@ -7,7 +7,7 @@ import com.course.registration.common.model.RegistrationInfo;
 import java.util.List;
 import java.sql.Connection;
 import java.sql.SQLException;
-
+import java.util.Map;
 public class RegistrationService {
 
     private final RegistrationDao registrationDao = new RegistrationDao();
@@ -120,6 +120,21 @@ public class RegistrationService {
 
 	        return registrationDao.getRegistrationsByStudentId(
 	                connection, studentId
+	        );
+	    }
+	}
+	
+	public List<Map<String, Object>> getRegistrationsBySectionId(
+	        int sectionId) throws SQLException {
+
+	    if (sectionId <= 0) {
+	        throw new IllegalArgumentException("Invalid section ID");
+	    }
+
+	    try (Connection connection = DatabaseConnection.getConnection()) {
+
+	        return registrationDao.getRegistrationsBySectionId(
+	                connection, sectionId
 	        );
 	    }
 	}

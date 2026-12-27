@@ -8,10 +8,65 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class RegistrationDao {
 
     
+	public List<Map<String, Object>> getRegistrationsBySectionId(
+	        Connection connection, int sectionId) throws SQLException {
+
+	    List<Map<String, Object>> registrations = new ArrayList<>();
+
+	    String sql = """
+	            SELECT
+	                r.registration_id,
+	                s.student_id,
+	                s.full_name,
+	                r.status,
+	                r.registered_at
+	            FROM registrations r
+	            JOIN students s
+	                ON r.student_id = s.student_id
+	            WHERE r.section_id = ?
+	              AND r.status = 'REGISTERED'
+	            ORDER BY r.registered_at DESC
+	            """;
+
+	    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+	        statement.setInt(1, sectionId);
+
+	        try (ResultSet rs = statement.executeQuery()) {
+
+	            while (rs.next()) {
+
+	                Map<String, Object> registration = new LinkedHashMap<>();
+
+	                registration.put("registrationId",
+	                        rs.getInt("registration_id"));
+
+	                registration.put("studentId",
+	                        rs.getInt("student_id"));
+
+	                registration.put("studentName",
+	                        rs.getString("full_name"));
+
+	                registration.put("status",
+	                        rs.getString("status"));
+
+	                registration.put("registeredAt",
+	                        rs.getTimestamp("registered_at").toString());
+
+	                registrations.add(registration);
+	            }
+	        }
+	    }
+
+	    return registrations;
+	}
+	
     public CourseSection getSectionForUpdate(
             Connection connection, int sectionId) throws SQLException {
 
