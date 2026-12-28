@@ -1,14 +1,14 @@
 
 package com.course.registration.client;
 
-import com.course.registration.client.service.StudentClient;
+import com.course.registration.client.service.StudentService;
 import com.course.registration.common.protocol.Response;
 
 public class StudentClientTest {
 
     public static void main(String[] args) {
 
-        StudentClient client = new StudentClient();
+        StudentService client = new StudentService();
 
         try {
 

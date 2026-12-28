@@ -8,7 +8,7 @@ import com.google.gson.JsonObject;
 
 import java.io.IOException;
 
-public class StudentClient 
+public class StudentService 
 {
 	private final TcpClient tcpClient = new TcpClient();
 	

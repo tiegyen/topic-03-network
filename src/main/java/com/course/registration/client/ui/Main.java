@@ -1,7 +1,7 @@
 
 package com.course.registration.client.ui;
 
-import com.course.registration.client.service.StudentClient;
+import com.course.registration.client.service.StudentService;
 import com.course.registration.common.protocol.Response;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 
 public class Main extends Application {
 
-    private StudentClient studentClient = new StudentClient();
+    private StudentService studentClient = new StudentService();
 
     private final ExecutorService networkExecutor =
             Executors.newSingleThreadExecutor();
@@ -549,7 +549,7 @@ public class Main extends Application {
 
         studentClient.disconnect();
 
-        studentClient = new StudentClient();
+        studentClient = new StudentService();
 
         currentUsername = null;
 

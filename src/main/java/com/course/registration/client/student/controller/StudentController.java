@@ -1,6 +1,6 @@
 package com.course.registration.client.student.controller;
 
-import com.course.registration.client.service.StudentClient;
+import com.course.registration.client.service.StudentService;
 import com.course.registration.client.udp.StudentUdpClient;
 import com.course.registration.common.config.NetworkConfig;
 import com.course.registration.common.protocol.Response;
@@ -28,7 +28,7 @@ public class StudentController {
 
     private Stage primaryStage;
 
-    private StudentClient studentClient = new StudentClient();
+    private StudentService studentClient = new StudentService();
     private final StudentUdpClient udpClient = new StudentUdpClient(NetworkConfig.SERVER_HOST, NetworkConfig.UDP_PORT, 0);
 
     private final ExecutorService networkExecutor =
@@ -481,7 +481,7 @@ public class StudentController {
     private void logout() {
         udpClient.close();
         studentClient.disconnect();
-        studentClient = new StudentClient();
+        studentClient = new StudentService();
 
         currentStudentId = -1;
         currentUsername = null;
