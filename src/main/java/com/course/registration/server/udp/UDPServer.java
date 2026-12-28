@@ -15,93 +15,93 @@ import com.google.gson.JsonSyntaxException;
 
 public class UDPServer implements AutoCloseable {
 
-    private final int port;
-    private final Set<ClientEndpoint> studentClients = ConcurrentHashMap.newKeySet();
+    private final int serverPort;
+    private final Set<ClientEndpoint> registeredStudentClients = ConcurrentHashMap.newKeySet();
     // endpoint for management
-    private final Set<ClientEndpoint> managementClients = ConcurrentHashMap.newKeySet();
+    private final Set<ClientEndpoint> registeredManagementClients = ConcurrentHashMap.newKeySet();
 
-    private DatagramSocket socket;
-    private volatile boolean running;
-    private Thread receiverThread;
+    private DatagramSocket udpServerSocket;
+    private volatile boolean isRunning;
+    private Thread udpReceiverThread;
     private final Gson gson = new Gson();
 
     public UDPServer() {
         this(NetworkConfig.UDP_PORT);
     }
 
-    public UDPServer(int port) {
-        this.port = port;
+    public UDPServer(int serverPort) {
+        this.serverPort = serverPort;
     }
 
     public synchronized void start() throws SocketException {
-        if (running) {
+        if (isRunning) {
             return;
         }
 
-        socket = new DatagramSocket(port);
-        running = true;
+        udpServerSocket = new DatagramSocket(serverPort);
+        isRunning = true;
 
-        receiverThread = new Thread(this::receiveLoop, "udp-notification-server");
-        receiverThread.setDaemon(true);
-        receiverThread.start();
+        udpReceiverThread = new Thread(this::receiveLoop, "udp-notification-server");
+        udpReceiverThread.setDaemon(true);
+        udpReceiverThread.start();
 
-        System.out.println("UDP Notification Server listening on port " + port);
+        System.out.println("UDP Notification Server listening on port " + serverPort);
     }
 
     private void receiveLoop() {
-        byte[] buffer = new byte[2048];
+        byte[] receiveBuffer = new byte[2048];
 
-        while (running) {
+        while (isRunning) {
             try {
-                DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
-                socket.receive(packet);
+                DatagramPacket receivedPacket = new DatagramPacket(receiveBuffer, receiveBuffer.length);
+                udpServerSocket.receive(receivedPacket);
 
-                String json = new String(
-                        packet.getData(),
-                        packet.getOffset(),
-                        packet.getLength(),
+                String receivedJson = new String(
+                        receivedPacket.getData(),
+                        receivedPacket.getOffset(),
+                        receivedPacket.getLength(),
                         StandardCharsets.UTF_8);
 
                 try {
-                    UdpMessage message = gson.fromJson(json, UdpMessage.class);
+                    UdpMessage udpMessage = gson.fromJson(receivedJson, UdpMessage.class);
 
-                    if (message == null || message.getType() == null) {
+                    if (udpMessage == null || udpMessage.getType() == null) {
                         continue;
                     }
 
-                    ClientEndpoint endpoint = new ClientEndpoint(
-                            packet.getAddress(),
-                            packet.getPort());
+                    ClientEndpoint clientEndpoint = new ClientEndpoint(
+                            receivedPacket.getAddress(),
+                            receivedPacket.getPort());
 
-                    switch (message.getType()) {
+                    switch (udpMessage.getType()) {
                         case "REGISTER":
-                            studentClients.add(endpoint);
+                            registeredStudentClients.add(clientEndpoint);
                             System.out.println("Registered Student UDP endpoint: "
-                                    + endpoint + " (Total: " + studentClients.size() + ")");
+                                    + clientEndpoint + " (Total: " + registeredStudentClients.size() + ")");
                             break;
 
                         case "UNREGISTER":
-                            if (studentClients.remove(endpoint)) {
+                            if (registeredStudentClients.remove(clientEndpoint)) {
                                 System.out.println("Unregistered Student UDP endpoint: "
-                                        + endpoint + " (Total: " + studentClients.size() + ")");
+                                        + clientEndpoint + " (Total: " + registeredStudentClients.size() + ")");
                             }
                             break;
 
                         case "REGISTER_MANAGEMENT":
-                            managementClients.add(endpoint);
+                            registeredManagementClients.add(clientEndpoint);
                             System.out.println("Registered Management UDP endpoint: "
-                                    + endpoint + " (Total: " + managementClients.size() + ")");
+                                    + clientEndpoint + " (Total: " + registeredManagementClients.size() + ")");
                             break;
 
                         case "UNREGISTER_MANAGEMENT":
-                            if (managementClients.remove(endpoint)) {
+                            if (registeredManagementClients.remove(clientEndpoint)) {
                                 System.out.println("Unregistered Management UDP endpoint: "
-                                        + endpoint + " (Total: " + managementClients.size() + ")");
+                                        + clientEndpoint + " (Total: " + registeredManagementClients.size() + ")");
                             }
                             break;
 
                         default:
-                            System.out.println("Unknown UDP message type: " + message.getType());
+                            System.out.println("Unknown UDP message type: " + udpMessage.getType());
                             break;
                     }
 
@@ -110,12 +110,12 @@ public class UDPServer implements AutoCloseable {
                 }
 
             } catch (SocketException e) {
-                if (running) {
+                if (isRunning) {
                     System.err.println("UDP Socket error: " + e.getMessage());
                 }
                 break;
             } catch (IOException e) {
-                if (running) {
+                if (isRunning) {
                     System.err.println("UDP Receive error: " + e.getMessage());
                 }
             }
@@ -123,12 +123,12 @@ public class UDPServer implements AutoCloseable {
     }
 
     public void broadcastCourseOpened(int sectionId, String sectionCode, String courseName) {
-        if (socket == null || socket.isClosed()) {
+        if (udpServerSocket == null || udpServerSocket.isClosed()) {
             System.err.println("UDP Server is not running.");
             return;
         }
 
-        UdpMessage message = new UdpMessage(
+        UdpMessage udpMessage = new UdpMessage(
                 "COURSE_OPENED",
                 0,
                 null,
@@ -136,35 +136,35 @@ public class UDPServer implements AutoCloseable {
                 sectionCode,
                 courseName);
 
-        String json = gson.toJson(message);
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        String messageJson = gson.toJson(udpMessage);
+        byte[] messageBytes = messageJson.getBytes(StandardCharsets.UTF_8);
 
-        for (ClientEndpoint endpoint : studentClients) {
+        for (ClientEndpoint clientEndpoint : registeredStudentClients) {
             try {
-                DatagramPacket packet = new DatagramPacket(
-                        bytes,
-                        bytes.length,
-                        endpoint.address,
-                        endpoint.port);
-                socket.send(packet);
+                DatagramPacket sendPacket = new DatagramPacket(
+                        messageBytes,
+                        messageBytes.length,
+                        clientEndpoint.clientAddress,
+                        clientEndpoint.clientPort);
+                udpServerSocket.send(sendPacket);
                 System.out.println(
                         "[UDP] Sending COURSE_OPENED: Section ID = "
                                 + sectionId + ", Section Code = " + sectionCode);
             } catch (IOException e) {
                 System.err.println("Cannot send UDP notification to "
-                        + endpoint + ": " + e.getMessage());
+                        + clientEndpoint + ": " + e.getMessage());
             }
         }
     }
 
     public void broadcastStudentRegistered(int studentId, String studentName, int sectionId, String sectionCode,
             String courseName) {
-        if (socket == null || socket.isClosed()) {
+        if (udpServerSocket == null || udpServerSocket.isClosed()) {
             System.err.println("UDP Server is not running.");
             return;
         }
 
-        UdpMessage message = new UdpMessage(
+        UdpMessage udpMessage = new UdpMessage(
                 "STUDENT_REGISTERED",
                 studentId,
                 studentName,
@@ -172,18 +172,21 @@ public class UDPServer implements AutoCloseable {
                 sectionCode,
                 courseName);
 
-        String json = gson.toJson(message);
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        String messageJson = gson.toJson(udpMessage);
+        byte[] messageBytes = messageJson.getBytes(StandardCharsets.UTF_8);
 
-        for (ClientEndpoint endpoint : managementClients) {
+        for (ClientEndpoint clientEndpoint : registeredManagementClients) {
             try {
-                DatagramPacket packet = new DatagramPacket(bytes, bytes.length, endpoint.address, endpoint.port);
-                socket.send(packet);
+                DatagramPacket sendPacket = new DatagramPacket(messageBytes, messageBytes.length,
+                        clientEndpoint.clientAddress,
+                        clientEndpoint.clientPort);
+                udpServerSocket.send(sendPacket);
                 System.out.println(
                         "[UDP] Sending STUDENT_REGISTERED: Student ID = "
                                 + studentId + ", Section ID = " + sectionId);
             } catch (IOException e) {
-                System.err.println("Cannot send registration notification to " + endpoint + ": " + e.getMessage());
+                System.err
+                        .println("Cannot send registration notification to " + clientEndpoint + ": " + e.getMessage());
             }
         }
 
@@ -191,12 +194,12 @@ public class UDPServer implements AutoCloseable {
 
     public void broadcastStudentCancelled(int studentId, String studentName, int sectionId, String sectionCode,
             String courseName) {
-        if (socket == null || socket.isClosed()) {
+        if (udpServerSocket == null || udpServerSocket.isClosed()) {
             System.err.println("UDP Server is not running.");
             return;
         }
 
-        UdpMessage message = new UdpMessage(
+        UdpMessage udpMessage = new UdpMessage(
                 "STUDENT_CANCELLED",
                 studentId,
                 studentName,
@@ -204,63 +207,68 @@ public class UDPServer implements AutoCloseable {
                 sectionCode,
                 courseName);
 
-        String json = gson.toJson(message);
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        String messageJson = gson.toJson(udpMessage);
+        byte[] messageBytes = messageJson.getBytes(StandardCharsets.UTF_8);
 
-        for (ClientEndpoint endpoint : managementClients) {
+        for (ClientEndpoint clientEndpoint : registeredManagementClients) {
+
             try {
-                DatagramPacket packet = new DatagramPacket(bytes, bytes.length, endpoint.address, endpoint.port);
-                socket.send(packet);
+                DatagramPacket sendPacket = new DatagramPacket(messageBytes, messageBytes.length,
+                        clientEndpoint.clientAddress, clientEndpoint.clientPort);
+                udpServerSocket.send(sendPacket);
+
                 System.out.println(
                         "[UDP] Sending STUDENT_CANCELLED: Student ID = " + studentId + ", Section ID = " + sectionId);
             } catch (IOException e) {
-                System.err.println("Cannot send cancellation notification to " + endpoint + ": " + e.getMessage());
+                System.err
+                        .println("Cannot send cancellation notification to " + clientEndpoint + ": " + e.getMessage());
             }
         }
 
     }
 
     public int getRegisteredManagementCount() {
-        return managementClients.size();
+        return registeredManagementClients.size();
     }
 
     public int getRegisteredClientCount() {
-        return studentClients.size();
+        return registeredStudentClients.size();
     }
 
     public boolean isRunning() {
-        return running;
+        return isRunning;
     }
 
     @Override
     public synchronized void close() {
-        if (!running && socket == null) {
+        if (!isRunning && udpServerSocket == null) {
             return;
         }
 
-        running = false;
+        isRunning = false;
 
-        if (socket != null && !socket.isClosed()) {
-            socket.close();
+        if (udpServerSocket != null && !udpServerSocket.isClosed()) {
+            udpServerSocket.close();
         }
-        socket = null;
+        udpServerSocket = null;
 
-        if (receiverThread != null) {
-            receiverThread.interrupt();
+        if (udpReceiverThread != null) {
+            udpReceiverThread.interrupt();
+            udpReceiverThread = null;
         }
 
-        studentClients.clear();
-        managementClients.clear();
+        registeredStudentClients.clear();
+        registeredManagementClients.clear();
         System.out.println("UDP Notification Server stopped.");
     }
 
     private static final class ClientEndpoint {
-        private final InetAddress address;
-        private final int port;
+        private final InetAddress clientAddress;
+        private final int clientPort;
 
-        private ClientEndpoint(InetAddress address, int port) {
-            this.address = address;
-            this.port = port;
+        private ClientEndpoint(InetAddress clientAddress, int clientPort) {
+            this.clientAddress = clientAddress;
+            this.clientPort = clientPort;
         }
 
         @Override
@@ -269,17 +277,17 @@ public class UDPServer implements AutoCloseable {
                 return false;
             }
             ClientEndpoint other = (ClientEndpoint) obj;
-            return address.equals(other.address) && port == other.port;
+            return clientAddress.equals(other.clientAddress) && clientPort == other.clientPort;
         }
 
         @Override
         public int hashCode() {
-            return 31 * address.hashCode() + port;
+            return 31 * clientAddress.hashCode() + clientPort;
         }
 
         @Override
         public String toString() {
-            return address.getHostAddress() + ":" + port;
+            return clientAddress.getHostAddress() + ":" + clientPort;
         }
     }
 }
