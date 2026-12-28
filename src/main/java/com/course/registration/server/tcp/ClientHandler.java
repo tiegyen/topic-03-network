@@ -60,18 +60,18 @@ public class ClientHandler implements Runnable {
             System.out.println("Handling client: " + socket.getInetAddress());
             String line;
             while ((line = reader.readLine()) != null) {
-                System.out.println("--TCP request--");
-                System.out.println("Client: " + socket.getInetAddress());
-                System.out.println("Received JSON: " + line);
+                // System.out.println("--TCP request--");
+                // System.out.println("Client: " + socket.getInetAddress());
+                // System.out.println("Received JSON: " + line);
 
                 try {
                     Request request = gson.fromJson(line, Request.class);
-                    System.out.println("Request type: " + (request != null ? request.getType() : "null"));
+                    // System.out.println("Request type: " + (request != null ? request.getType() : "null"));
 
                     Response response = processRequest(request);
                     String jsonResponse = gson.toJson(response);
 
-                    System.out.println("Response: " + jsonResponse);
+                    // System.out.println("Response: " + jsonResponse);
                     writer.println(jsonResponse);
 
                 } catch (JsonSyntaxException | IllegalArgumentException e) {
@@ -118,10 +118,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    /**
-     * Goi ham nay ngay sau khi OPEN_SECTION cap nhat DB thanh cong
-     * de gui thong bao UDP toi tat ca Student Client dang ket noi.
-     */
+    
     protected void notifyCourseOpened(int sectionId, String sectionCode, String courseName) {
         if (udpServer != null) {
             udpServer.broadcastCourseOpened(sectionId, sectionCode, courseName);
@@ -249,8 +246,39 @@ public class ClientHandler implements Runnable {
             }
 
             int studentId = authenticatedUser.getUserId();
-            String result = registrationService.registerSection(studentId, sectionId);
+
+            String result = registrationService.registerSection(
+                    studentId,
+                    sectionId
+            );
+
             boolean success = "Registration successfully".equals(result);
+
+            if (success && udpServer != null) {
+                try {
+                    String[] info = courseService.getSectionNotificationInfo(sectionId);
+
+                    if (info != null && info.length >= 2) {
+                        String sectionCode = info[0] == null ? "" : info[0];
+                        String courseName = info[1] == null ? "" : info[1];
+
+                        udpServer.broadcastStudentRegistered(
+                                studentId,
+                                authenticatedUser.getUsername(),
+                                sectionId,
+                                sectionCode,
+                                courseName
+                        );
+                    }
+
+                } catch (SQLException e) {
+                    System.err.println(
+                            "Registration succeeded, but notification data could not be retrieved: "
+                            + e.getMessage()
+                    );
+                }
+            }
+
             return new Response(success, result, null);
 
         } catch (SQLException e) {
@@ -282,8 +310,41 @@ public class ClientHandler implements Runnable {
             }
 
             int studentId = authenticatedUser.getUserId();
-            String result = registrationService.cancelRegistration(studentId, sectionId);
+
+            String result = registrationService.cancelRegistration(
+                    studentId,
+                    sectionId
+            );
+
             boolean success = "Cancellation successfully".equals(result);
+
+            System.out.println(
+                    "[TCP] Student " + studentId
+                    + " cancelled Section " + sectionId
+            );
+
+            if (success && udpServer != null) {
+            try {
+                String[] info = courseService.getSectionNotificationInfo(sectionId);
+
+                if (info != null && info.length >= 2) {
+                    udpServer.broadcastStudentCancelled(
+                            studentId,
+                            authenticatedUser.getUsername(),
+                            sectionId,
+                            info[0],
+                            info[1]
+                    );
+                }
+
+            } catch (SQLException e) {
+                System.err.println(
+                        "Cancellation succeeded, but notification data could not be retrieved: "
+                        + e.getMessage()
+                );
+            }
+        }
+
             return new Response(success, result, null);
 
         } catch (SQLException e) {

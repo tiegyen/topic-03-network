@@ -6,17 +6,11 @@ import com.course.registration.common.protocol.Request;
 import com.course.registration.common.protocol.Response;
 import com.google.gson.JsonObject;
 
-/**
- * Business service for Management Client.
- * All requests are sent through the shared TcpClient implementation.
- * No direct database access from Client.
- */
+
 public class ManagementService implements AutoCloseable {
 
     private final TcpClient tcpClient;
-
-    // ================= CONSTRUCTOR =================
-
+    
     public ManagementService() {
         this(new TcpClient());
     }
@@ -28,7 +22,7 @@ public class ManagementService implements AutoCloseable {
         this.tcpClient = tcpClient;
     }
 
-    // ================= CONNECTION =================
+   
 
     public void connect() throws Exception {
         if (!tcpClient.isConnected()) {
@@ -46,7 +40,7 @@ public class ManagementService implements AutoCloseable {
         return tcpClient.sendRequest(request);
     }
 
-    // ================= AUTHENTICATION =================
+    
 
     public Response login(String username, String password) throws Exception {
         JsonObject data = new JsonObject();
@@ -55,7 +49,7 @@ public class ManagementService implements AutoCloseable {
         return send(MessageType.LOGIN, data);
     }
 
-    // ================= COURSE =================
+    
 
     public Response getCourses() throws Exception {
         return send(MessageType.GET_COURSES, new JsonObject());
@@ -67,7 +61,7 @@ public class ManagementService implements AutoCloseable {
         return send(MessageType.GET_COURSE_SECTIONS, data);
     }
 
-    // ================= SECTION MANAGEMENT =================
+   
 
     public Response openSection(int sectionId) throws Exception {
         return sendSectionRequest(MessageType.OPEN_SECTION, sectionId);
@@ -83,7 +77,7 @@ public class ManagementService implements AutoCloseable {
         return send(type, data);
     }
 
-    // ================= CAPACITY =================
+  
 
     public Response updateCapacity(int sectionId, int maxCapacity) throws Exception {
         if (maxCapacity <= 0) {
@@ -95,7 +89,7 @@ public class ManagementService implements AutoCloseable {
         return send(MessageType.UPDATE_SECTION_CAPACITY, data);
     }
 
-    // ================= REGISTRATIONS =================
+    
 
     public Response getSectionRegistrations(int sectionId) throws Exception {
         JsonObject data = new JsonObject();
@@ -103,7 +97,6 @@ public class ManagementService implements AutoCloseable {
         return send(MessageType.GET_SECTION_REGISTRATIONS, data);
     }
 
-    // ================= DISCONNECT =================
 
     @Override
     public void close() {

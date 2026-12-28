@@ -1,7 +1,8 @@
 package com.course.registration.client.student.controller;
 
 import com.course.registration.client.service.StudentClient;
-import com.course.registration.client.udp.UdpClient;
+import com.course.registration.client.udp.StudentUdpClient;
+import com.course.registration.common.config.NetworkConfig;
 import com.course.registration.common.protocol.Response;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -28,7 +29,7 @@ public class StudentController {
     private Stage primaryStage;
 
     private StudentClient studentClient = new StudentClient();
-    private final UdpClient udpClient = new UdpClient("127.0.0.1", 5001, 0);
+    private final StudentUdpClient udpClient = new StudentUdpClient(NetworkConfig.SERVER_HOST, NetworkConfig.UDP_PORT, 0);
 
     private final ExecutorService networkExecutor =
             Executors.newSingleThreadExecutor();

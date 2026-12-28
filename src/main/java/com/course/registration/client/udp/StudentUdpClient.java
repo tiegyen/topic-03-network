@@ -1,69 +1,70 @@
 package com.course.registration.client.udp;
 
-import java.io.IOException;
+import com.course.registration.common.config.NetworkConfig;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
+import java.io.IOException;
 
-/**
- * UDP listener running on Student Client.
- * Call start(studentId, callback) after Student login succeeds.
- */
-public class UdpClient implements AutoCloseable {
+public class StudentUdpClient implements AutoCloseable {
 
     private final String serverHost;
     private final int serverPort;
     private final int listenPort;
-
-    private DatagramSocket socket;
     private volatile boolean running;
     private Thread listenerThread;
+    private DatagramSocket clientSocket;
+    
     private int currentStudentId = -1;
 
-    // ================= CONSTRUCTOR =================
-
-    public UdpClient() {
-        this("127.0.0.1", 5001, 0);
+    public StudentUdpClient() {
+        this(NetworkConfig.SERVER_HOST, NetworkConfig.UDP_PORT, 0);
     }
 
-    public UdpClient(String serverHost, int serverPort, int listenPort) {
+    public StudentUdpClient(String serverHost, int serverPort, int listenPort) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
         this.listenPort = listenPort;
     }
-
-    // ================= START UDP CLIENT =================
 
     public synchronized void start(int studentId, Consumer<String> onNotification) throws IOException {
         if (running) {
             return;
         }
 
-        try {
-            socket = new DatagramSocket(listenPort);
+        DatagramSocket listeningSocket;
+
+        try 
+        {
+            clientSocket = new DatagramSocket(listenPort);
+            listeningSocket = clientSocket;
             currentStudentId = studentId;
             running = true;
 
             sendToServer("REGISTER|" + studentId);
-        } catch (IOException e) {
+        }
+        catch (IOException e)
+        {
             running = false;
-            if (socket != null && !socket.isClosed()) {
-                socket.close();
+
+            if (clientSocket != null && !clientSocket.isClosed())
+            {
+                clientSocket.close();
             }
-            socket = null;
+            clientSocket = null;
+            currentStudentId = -1;
             throw e;
         }
 
         listenerThread = new Thread(() -> {
             byte[] buffer = new byte[2048];
-
             while (running) {
                 try {
                     DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
-                    socket.receive(packet);
+                    listeningSocket.receive(packet);
 
                     String message = new String(
                             packet.getData(),
@@ -82,9 +83,11 @@ public class UdpClient implements AutoCloseable {
                     }
                     break;
                 } catch (IOException e) {
-                    if (running) {
-                        System.err.println("UDP Client receive error: " + e.getMessage());
+                    if (running)
+                    {
+                        System.err.println("UDP client receive error: " + e.getMessage());
                     }
+                    break;
                 }
             }
         }, "student-udp-listener");
@@ -94,7 +97,7 @@ public class UdpClient implements AutoCloseable {
     }
 
     private void sendToServer(String payload) throws IOException {
-        if (socket == null || socket.isClosed()) {
+        if (clientSocket == null || clientSocket.isClosed()) {
             return;
         }
         byte[] data = payload.getBytes(StandardCharsets.UTF_8);
@@ -105,47 +108,44 @@ public class UdpClient implements AutoCloseable {
                 serverAddress,
                 serverPort
         );
-        socket.send(packet);
+        clientSocket.send(packet);
     }
 
-    // ================= CONNECTION INFORMATION =================
-
     public boolean isRunning() {
-        return running && socket != null && !socket.isClosed();
+        return running && clientSocket != null && !clientSocket.isClosed();
     }
 
     public int getLocalPort() {
-        if (socket == null || socket.isClosed()) {
+        if (clientSocket == null || clientSocket.isClosed()) {
             return -1;
         }
-        return socket.getLocalPort();
+        return clientSocket.getLocalPort();
     }
-
-    // ================= SHUTDOWN =================
 
     @Override
     public synchronized void close() {
-        if (!running && socket == null) {
+        if (!running && clientSocket == null) {
             return;
         }
 
         running = false;
 
-        if (socket != null && !socket.isClosed()) {
+        if (clientSocket != null && !clientSocket.isClosed()) {
             if (currentStudentId >= 0) {
                 try {
-                    sendToServer("UNREGISTER|" + currentStudentId);
+                    sendToServer("UNREGISTER_STUDENT|" + currentStudentId);
                 } catch (IOException ignored) {
 
                 }
             }
-            socket.close();
+            clientSocket.close();
         }
-        socket = null;
+        clientSocket = null;
         currentStudentId = -1;
 
         if (listenerThread != null) {
             listenerThread.interrupt();
+            listenerThread = null;
         }
     }
 }

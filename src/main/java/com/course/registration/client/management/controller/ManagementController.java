@@ -21,10 +21,11 @@ import javafx.scene.layout.VBox;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-
+import com.course.registration.client.udp.ManagementUdpClient;
 public class ManagementController {
 
     private final ManagementService service = new ManagementService();
+    private final ManagementUdpClient udpClient = new ManagementUdpClient();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean isShutdown = new AtomicBoolean(false);
 
@@ -55,9 +56,7 @@ public class ManagementController {
         return userId;
     }
 
-    // =========================================================
-    // LOGIN
-    // =========================================================
+   
 
     private void showLogin() {
         root.setTop(null); 
@@ -102,43 +101,100 @@ public class ManagementController {
                 service.connect();
                 Response response = service.login(user, password);
 
-                Platform.runLater(() -> {
-                    if (!isSuccess(response)) {
-                        statusLabel.setText(getMessage(response));
-                        return;
-                    }
+                if (!isSuccess(response)) {
+                    Platform.runLater(() ->
+                            statusLabel.setText(getMessage(response))
+                    );
+                    return;
+                }
 
-                    JsonObject data = getDataObject(response);
-                    if (data == null) {
-                        statusLabel.setText("Invalid login response.");
-                        return;
-                    }
+            JsonObject data = getDataObject(response);
 
-                    String role = getString(data, "role");
-                    if (!"MANAGEMENT".equalsIgnoreCase(role)) {
-                        service.close();
-                        statusLabel.setText("Access denied. Management account required.");
-                        return;
-                    }
-
-                    this.username = getString(data, "username");
-                    this.userId = getInt(data, "userId");
-
-                    showDashboard();
-                    loadCourses();
-                });
-
-            } catch (Exception ex) {
+            if (data == null) {
                 Platform.runLater(() ->
-                        statusLabel.setText("Login error: " + ex.getMessage())
+                        statusLabel.setText("Invalid login response.")
+                );
+                return;
+            }
+
+            String role = getString(data, "role");
+
+            if (!"MANAGEMENT".equalsIgnoreCase(role)) {
+                service.close();
+
+                Platform.runLater(() ->
+                        statusLabel.setText(
+                                "Access denied. Management account required."
+                        )
+                );
+                return;
+            }
+
+            this.username = getString(data, "username");
+            this.userId = getInt(data, "userId");
+
+            try {
+                udpClient.start(userId, this::handleUdpNotification);
+            } catch (Exception ex) {
+                System.err.println(
+                        "Cannot start Management UDP: " + ex.getMessage()
                 );
             }
+
+            Platform.runLater(() -> {
+                showDashboard();
+                loadCourses();
+            });
+
+        } catch (Exception ex) {
+            Platform.runLater(() ->
+                    statusLabel.setText("Login error: " + ex.getMessage())
+            );
+        }
         });
     }
 
-    // =========================================================
-    // DASHBOARD
-    // =========================================================
+    private void handleUdpNotification(String message) {
+
+    String[] parts = message.split("\\|", -1);
+
+    if (parts.length < 6) {
+        return;
+    }
+
+    String messageType = parts[0];
+
+    if (!"STUDENT_REGISTERED".equals(messageType)
+            && !"STUDENT_CANCELLED".equals(messageType)) {
+        return;
+    }
+
+    boolean registered = "STUDENT_REGISTERED".equals(messageType);
+
+    Platform.runLater(() -> {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+
+        alert.setTitle("Student Registration Notification");
+
+        alert.setHeaderText(
+                registered
+                ? "A student has registered successfully!"
+                : "A student has cancelled registration!"
+        );
+
+        alert.setContentText(
+                "Student ID: " + parts[1]
+                + "\nStudent Name: " + parts[2]
+                + "\nSection ID: " + parts[3]
+                + "\nSection Code: " + parts[4]
+                + "\nCourse: " + parts[5]
+        );
+
+        alert.show();
+    });
+    }
+
+
 
     private void showDashboard() {
         Label title = new Label("Management Dashboard");
@@ -206,9 +262,7 @@ public class ManagementController {
         root.setCenter(content);
     }
 
-    // =========================================================
-    // SECTION & REGISTRATION TABLES
-    // =========================================================
+    
 
     @SuppressWarnings("deprecation")
     private void setupSectionTable() {
@@ -246,9 +300,7 @@ public class ManagementController {
         table.getColumns().add(column);
     }
 
-    // =========================================================
-    // LOAD COURSES
-    // =========================================================
+    
 
     private void loadCourses() {
         statusLabel.setText("Loading courses...");
@@ -309,9 +361,7 @@ public class ManagementController {
         });
     }
 
-    // =========================================================
-    // LOAD SECTIONS
-    // =========================================================
+   
 
     private void loadSections() {
         JsonObject selectedCourse = courseBox.getValue();
@@ -358,9 +408,7 @@ public class ManagementController {
         });
     }
 
-    // =========================================================
-    // OPEN / CLOSE SECTION
-    // =========================================================
+    
 
     private void runSectionAction(String action) {
         JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
@@ -393,9 +441,7 @@ public class ManagementController {
         });
     }
 
-    // =========================================================
-    // UPDATE CAPACITY
-    // =========================================================
+    
 
     private void updateCapacity() {
         JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
@@ -445,9 +491,7 @@ public class ManagementController {
         });
     }
 
-    // =========================================================
-    // LOAD REGISTRATIONS
-    // =========================================================
+  
 
     private void loadRegistrations() {
         JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
@@ -494,11 +538,10 @@ public class ManagementController {
         });
     }
 
-    // =========================================================
-    // LOGOUT & SHUTDOWN
-    // =========================================================
+    
 
     private void handleLogout() {
+        udpClient.close();
         service.close();
 
         username = null;
@@ -518,14 +561,13 @@ public class ManagementController {
 
     public void shutdown() {
         if (isShutdown.compareAndSet(false, true)) {
+            udpClient.close();
             executor.shutdownNow();
             service.close();
         }
     }
 
-    // =========================================================
-    // RESPONSE & JSON HELPERS
-    // =========================================================
+   
 
     private boolean isSuccess(Response response) {
         return response != null && response.isSuccess();

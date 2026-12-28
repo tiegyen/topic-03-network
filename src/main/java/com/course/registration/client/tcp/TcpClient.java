@@ -3,16 +3,13 @@ package com.course.registration.client.tcp;
 import com.course.registration.common.protocol.Request;
 import com.course.registration.common.protocol.Response;
 import com.google.gson.Gson;
-
+import com.course.registration.common.config.NetworkConfig;
 import java.io.*;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
 public class TcpClient implements AutoCloseable
 {
-	
-	private static final String HOST = "localhost";
-	private static final int PORT = 5002;
 	
 	private final Gson gson = new Gson();
 	
@@ -22,12 +19,12 @@ public class TcpClient implements AutoCloseable
 	
 	public void connect() throws IOException 
 	{
-		if (socket != null && !socket.isClosed())
+		if (socket != null && !socket.isClosed() && socket.isConnected())
 		{
 			return;
 		}
 		
-		socket = new Socket(HOST, PORT);
+		socket = new Socket(NetworkConfig.SERVER_HOST, NetworkConfig.TCP_PORT);
 		
 		reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 		
@@ -57,16 +54,10 @@ public class TcpClient implements AutoCloseable
 		    throw new IOException("Server disconnected");
 		}
 
-		System.out.println("SERVER RAW RESPONSE: " + responseJson);
+		// System.out.println("SERVER RAW RESPONSE: " + responseJson);
 
 		return gson.fromJson(responseJson, Response.class);
 		
-//		if (responseJson == null)
-//		{
-//			throw new IOException("Server disconnected");
-//		}
-//		
-//		return gson.fromJson(responseJson, Response.class);
 	}
 	
 	public boolean isConnected()
@@ -88,5 +79,11 @@ public class TcpClient implements AutoCloseable
         {
         	System.err.println("Error closing TCP connection: " + e.getMessage());
         }
+		finally
+		{
+			socket = null;
+			reader = null;
+			writer = null;
+		}
     }
 }
