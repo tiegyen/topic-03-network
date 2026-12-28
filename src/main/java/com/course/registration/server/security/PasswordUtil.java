@@ -24,14 +24,12 @@ public class PasswordUtil {
                 password.toCharArray(),
                 salt,
                 ITERATIONS,
-                KEY_LENGTH
-        );
+                KEY_LENGTH);
 
         byte[] hash;
 
         try {
-            SecretKeyFactory factory =
-                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
 
             hash = factory.generateSecret(spec).getEncoded();
 
@@ -62,14 +60,12 @@ public class PasswordUtil {
                 password.toCharArray(),
                 salt,
                 iterations,
-                expectedHash.length * 8
-        );
+                expectedHash.length * 8);
 
         byte[] actualHash;
 
         try {
-            SecretKeyFactory factory =
-                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
 
             actualHash = factory.generateSecret(spec).getEncoded();
 

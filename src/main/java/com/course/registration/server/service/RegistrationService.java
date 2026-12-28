@@ -8,6 +8,7 @@ import java.util.List;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
+
 public class RegistrationService {
 
     private final RegistrationDao registrationDao = new RegistrationDao();
@@ -25,31 +26,25 @@ public class RegistrationService {
 
             try {
 
-                
-                CourseSection section =
-                        registrationDao.getSectionForUpdate(connection, sectionId);
+                CourseSection section = registrationDao.getSectionForUpdate(connection, sectionId);
 
                 if (section == null) {
                     connection.rollback();
                     return "Course section does not exist";
                 }
 
-               
                 if (!"OPEN".equals(section.getStatus())) {
                     connection.rollback();
                     return "Course section is closed";
                 }
 
-               
-                int registeredCount =
-                        registrationDao.countRegisteredStudents(connection, sectionId);
+                int registeredCount = registrationDao.countRegisteredStudents(connection, sectionId);
 
                 if (registeredCount >= section.getMaxCapacity()) {
                     connection.rollback();
                     return "Course section is full";
                 }
 
-               
                 if (registrationDao.hasRegistered(
                         connection, studentId, sectionId)) {
 
@@ -57,7 +52,6 @@ public class RegistrationService {
                     return "Student has already registered for this section";
                 }
 
-              
                 if (!registrationDao.hasCompletedPrerequisites(
                         connection, studentId, section.getCourseId())) {
 
@@ -65,17 +59,14 @@ public class RegistrationService {
                     return "Prerequisite courses have not been completed";
                 }
 
-               
-                boolean registered =
-                        registrationDao.registerSection(
-                                connection, studentId, sectionId);
+                boolean registered = registrationDao.registerSection(
+                        connection, studentId, sectionId);
 
                 if (!registered) {
                     connection.rollback();
                     return "Registration failed";
                 }
 
-               
                 connection.commit();
 
                 return "Registration successfully";
@@ -88,56 +79,52 @@ public class RegistrationService {
         }
     }
 
-	public String cancelRegistration(int studentId, int sectionId)
-	        throws SQLException {
-	
-	    if (studentId <= 0 || sectionId <= 0) {
-	        return "Invalid student ID or section ID";
-	    }
-	
-	    try (Connection connection = DatabaseConnection.getConnection()) {
-	
-	        boolean cancelled = registrationDao.cancelRegistration(
-	                connection, studentId, sectionId
-	        );
-	
-	        if (!cancelled) {
-	            return "Registration not found or already cancelled";
-	        }
-	
-	        return "Cancellation successfully";
-	    }
-	}
-	
-	public List<RegistrationInfo> getRegistrationsByStudentId(
-	        int studentId) throws SQLException {
+    public String cancelRegistration(int studentId, int sectionId)
+            throws SQLException {
 
-	    if (studentId <= 0) {
-	        throw new IllegalArgumentException("Invalid student ID");
-	    }
+        if (studentId <= 0 || sectionId <= 0) {
+            return "Invalid student ID or section ID";
+        }
 
-	    try (Connection connection = DatabaseConnection.getConnection()) {
+        try (Connection connection = DatabaseConnection.getConnection()) {
 
-	        return registrationDao.getRegistrationsByStudentId(
-	                connection, studentId
-	        );
-	    }
-	}
-	
-	public List<Map<String, Object>> getRegistrationsBySectionId(
-	        int sectionId) throws SQLException {
+            boolean cancelled = registrationDao.cancelRegistration(
+                    connection, studentId, sectionId);
 
-	    if (sectionId <= 0) {
-	        throw new IllegalArgumentException("Invalid section ID");
-	    }
+            if (!cancelled) {
+                return "Registration not found or already cancelled";
+            }
 
-	    try (Connection connection = DatabaseConnection.getConnection()) {
+            return "Cancellation successfully";
+        }
+    }
 
-	        return registrationDao.getRegistrationsBySectionId(
-	                connection, sectionId
-	        );
-	    }
-	}
-	
+    public List<RegistrationInfo> getRegistrationsByStudentId(
+            int studentId) throws SQLException {
+
+        if (studentId <= 0) {
+            throw new IllegalArgumentException("Invalid student ID");
+        }
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+
+            return registrationDao.getRegistrationsByStudentId(
+                    connection, studentId);
+        }
+    }
+
+    public List<Map<String, Object>> getRegistrationsBySectionId(
+            int sectionId) throws SQLException {
+
+        if (sectionId <= 0) {
+            throw new IllegalArgumentException("Invalid section ID");
+        }
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+
+            return registrationDao.getRegistrationsBySectionId(
+                    connection, sectionId);
+        }
+    }
 
 }

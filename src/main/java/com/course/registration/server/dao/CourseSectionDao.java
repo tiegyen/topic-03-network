@@ -24,9 +24,8 @@ public class CourseSectionDao {
                 """;
 
         try (
-            Connection connection = DatabaseConnection.getConnection();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+                Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, courseId);
 
             try (ResultSet resultSet = statement.executeQuery()) {
@@ -38,8 +37,7 @@ public class CourseSectionDao {
                             resultSet.getString("academic_year"),
                             resultSet.getInt("max_capacity"),
                             resultSet.getString("status"),
-                            resultSet.getInt("course_id")
-                    );
+                            resultSet.getInt("course_id"));
                     sections.add(section);
                 }
             }
@@ -52,9 +50,8 @@ public class CourseSectionDao {
         String sql = "UPDATE course_sections SET status = ? WHERE section_id = ?";
 
         try (
-            Connection connection = DatabaseConnection.getConnection();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+                Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, status);
             statement.setInt(2, sectionId);
             return statement.executeUpdate() > 0;
@@ -65,9 +62,8 @@ public class CourseSectionDao {
         String sql = "UPDATE course_sections SET max_capacity = ? WHERE section_id = ?";
 
         try (
-            Connection connection = DatabaseConnection.getConnection();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+                Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, newCapacity);
             statement.setInt(2, sectionId);
             return statement.executeUpdate() > 0;
@@ -86,15 +82,14 @@ public class CourseSectionDao {
                 """;
 
         try (
-            Connection connection = DatabaseConnection.getConnection();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+                Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, sectionId);
             try (ResultSet rs = statement.executeQuery()) {
                 if (rs.next()) {
                     return new String[] {
-                        rs.getString("section_code"),
-                        rs.getString("course_name")
+                            rs.getString("section_code"),
+                            rs.getString("course_name")
                     };
                 }
             }

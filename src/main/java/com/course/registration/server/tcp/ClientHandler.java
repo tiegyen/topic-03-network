@@ -29,8 +29,8 @@ import java.sql.SQLException;
 
 public class ClientHandler implements Runnable {
 
-    private final Socket clientSocket;
-    private final UDPServer udpServer;
+    private final Socket clientConnection;
+    private final UDPServer udpNotificationServer;
 
     private final Gson gson = new Gson();
     private final AuthService authService = new AuthService();
@@ -39,123 +39,127 @@ public class ClientHandler implements Runnable {
 
     private User authenticatedUser;
 
-    public ClientHandler(Socket clientSocket) {
-        this(clientSocket, null);
+    public ClientHandler(Socket clientConnection) {
+        this(clientConnection, null);
     }
 
-    public ClientHandler(Socket clientSocket, UDPServer udpServer) {
-        this.clientSocket = clientSocket;
-        this.udpServer = udpServer;
+    public ClientHandler(Socket clientConnection, UDPServer udpNotificationServer) {
+        this.clientConnection = clientConnection;
+        this.udpNotificationServer = udpNotificationServer;
     }
 
     @Override
     public void run() {
         try (
-            Socket socket = clientSocket;
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-            PrintWriter writer = new PrintWriter(
-                    new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true)
-        ) {
-            System.out.println("Handling client: " + socket.getInetAddress());
-            String line;
-            while ((line = reader.readLine()) != null) {
+                Socket clientSocket = clientConnection;
+
+                BufferedReader clientReader = new BufferedReader(
+                        new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.UTF_8));
+
+                PrintWriter clientWriter = new PrintWriter(
+                        new OutputStreamWriter(clientSocket.getOutputStream(), StandardCharsets.UTF_8), true)) {
+
+            System.out.println("Handling client: " + clientSocket.getInetAddress());
+            String requestJson;
+            while ((requestJson = clientReader.readLine()) != null) {
                 // System.out.println("--TCP request--");
-                // System.out.println("Client: " + socket.getInetAddress());
-                // System.out.println("Received JSON: " + line);
+                // System.out.println("Client: " + clientSocket.getInetAddress());
+                // System.out.println("Received JSON: " + requestJson);
 
                 try {
-                    Request request = gson.fromJson(line, Request.class);
-                    // System.out.println("Request type: " + (request != null ? request.getType() : "null"));
 
-                    Response response = processRequest(request);
-                    String jsonResponse = gson.toJson(response);
+                    Request clientRequest = gson.fromJson(requestJson, Request.class);
+                    // System.out.println("Request type: " + (clientRequest != null ?
+                    // clientRequest.getType() :
+                    // "null"));
 
-                    // System.out.println("Response: " + jsonResponse);
-                    writer.println(jsonResponse);
+                    Response serverResponse = processRequest(clientRequest);
+                    String responseJson = gson.toJson(serverResponse);
+
+                    // System.out.println("Response: " + responseJson);
+                    clientWriter.println(responseJson);
 
                 } catch (JsonSyntaxException | IllegalArgumentException e) {
-                    Response response = new Response(false, "Invalid request: " + e.getMessage(), null);
-                    String jsonResponseToError = gson.toJson(response);
+                    Response errorResponse = new Response(false, "Invalid request: " + e.getMessage(), null);
+                    String errorResponseJson = gson.toJson(errorResponse);
                     System.out.println("Request error: " + e.getMessage());
-                    writer.println(jsonResponseToError);
+                    clientWriter.println(errorResponseJson);
                 }
             }
         } catch (IOException e) {
             System.err.println("Client connection error: " + e.getMessage());
         } finally {
-            System.out.println("Client disconnected: " + clientSocket.getInetAddress());
+            System.out.println("Client disconnected: " + clientConnection.getInetAddress());
         }
     }
 
-    private Response processRequest(Request request) throws IllegalArgumentException {
-        if (request == null || request.getType() == null) {
+    private Response processRequest(Request clientRequest) throws IllegalArgumentException {
+        if (clientRequest == null || clientRequest.getType() == null) {
             return new Response(false, "Request type is missing", null);
         }
-        switch (request.getType()) {
+        switch (clientRequest.getType()) {
             case LOGIN:
-                return handleLogin(request);
+                return handleLogin(clientRequest);
             case GET_COURSES:
                 return handleGetCourses();
             case GET_COURSE_SECTIONS:
-                return handleGetCourseSections(request);
+                return handleGetCourseSections(clientRequest);
             case REGISTER_SECTION:
-                return handleRegisterSection(request);
+                return handleRegisterSection(clientRequest);
             case CANCEL_REGISTRATION:
-                return handleCancelRegistration(request);
+                return handleCancelRegistration(clientRequest);
             case GET_REGISTRATIONS:
                 return handleGetRegistrations();
             case OPEN_SECTION:
-                return handleOpenSection(request);
+                return handleOpenSection(clientRequest);
             case CLOSE_SECTION:
-                return handleCloseSection(request);
+                return handleCloseSection(clientRequest);
             case UPDATE_SECTION_CAPACITY:
-                return handleUpdateCapacity(request);
+                return handleUpdateCapacity(clientRequest);
             case GET_SECTION_REGISTRATIONS:
-                return handleGetSectionRegistrations(request);
+                return handleGetSectionRegistrations(clientRequest);
             default:
                 return new Response(false, "This function has not been added yet.", null);
         }
     }
 
-    
     protected void notifyCourseOpened(int sectionId, String sectionCode, String courseName) {
-        if (udpServer != null) {
-            udpServer.broadcastCourseOpened(sectionId, sectionCode, courseName);
+        if (udpNotificationServer != null) {
+            udpNotificationServer.broadcastCourseOpened(sectionId, sectionCode, courseName);
         }
     }
 
-    private Response handleLogin(Request request) {
+    private Response handleLogin(Request clientRequest) {
         try {
-            JsonObject data = request.getData();
+            JsonObject requestData = clientRequest.getData();
 
-            if (data == null || !data.has("username") || !data.has("password")
-                    || data.get("username").isJsonNull() || data.get("password").isJsonNull()) {
+            if (requestData == null || !requestData.has("username") || !requestData.has("password")
+                    || requestData.get("username").isJsonNull() || requestData.get("password").isJsonNull()) {
                 return new Response(false, "Username and password are required", null);
             }
 
-            if (!data.get("username").isJsonPrimitive()
-                    || !data.get("username").getAsJsonPrimitive().isString()
-                    || !data.get("password").isJsonPrimitive()
-                    || !data.get("password").getAsJsonPrimitive().isString()) {
+            if (!requestData.get("username").isJsonPrimitive()
+                    || !requestData.get("username").getAsJsonPrimitive().isString()
+                    || !requestData.get("password").isJsonPrimitive()
+                    || !requestData.get("password").getAsJsonPrimitive().isString()) {
                 return new Response(false, "Invalid username or password format", null);
             }
 
-            String username = data.get("username").getAsString();
-            String password = data.get("password").getAsString();
+            String username = requestData.get("username").getAsString();
+            String password = requestData.get("password").getAsString();
 
-            var result = authService.login(username, password);
-            if (result.isEmpty()) {
+            var loginResult = authService.login(username, password);
+            if (loginResult.isEmpty()) {
                 return new Response(false, "Invalid username or password", null);
             }
 
-            User user = result.get();
-            authenticatedUser = user;
+            User loggedInUser = loginResult.get();
+            this.authenticatedUser = loggedInUser;
 
             JsonObject userData = new JsonObject();
-            userData.addProperty("userId", user.getUserId());
-            userData.addProperty("username", user.getUsername());
-            userData.addProperty("role", user.getRole());
+            userData.addProperty("userId", loggedInUser.getUserId());
+            userData.addProperty("username", loggedInUser.getUsername());
+            userData.addProperty("role", loggedInUser.getRole());
 
             return new Response(true, "login successfully", userData);
 
@@ -167,19 +171,22 @@ public class ClientHandler implements Runnable {
 
     private Response handleGetCourses() {
         try {
-            var courses = courseService.getAllCourses();
-            JsonArray courseArray = new JsonArray();
 
-            for (Course course : courses) {
+            var courseList = courseService.getAllCourses();
+            JsonArray courseJsonArray = new JsonArray();
+
+            for (Course course : courseList) {
                 JsonObject courseData = new JsonObject();
+
                 courseData.addProperty("courseId", course.getCourseId());
                 courseData.addProperty("courseCode", course.getCourseCode());
                 courseData.addProperty("credits", course.getCredits());
                 courseData.addProperty("courseName", course.getCourseName());
-                courseArray.add(courseData);
+
+                courseJsonArray.add(courseData);
             }
 
-            return new Response(true, "Courses retrieved successfully", courseArray);
+            return new Response(true, "Courses retrieved successfully", courseJsonArray);
 
         } catch (SQLException e) {
             e.printStackTrace();
@@ -187,21 +194,22 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleGetCourseSections(Request request) {
+    private Response handleGetCourseSections(Request clientRequest) {
         try {
-            JsonObject data = request.getData();
-            if (data == null || !data.has("courseId")
-                    || data.get("courseId").isJsonNull()
-                    || !data.get("courseId").isJsonPrimitive()
-                    || !data.get("courseId").getAsJsonPrimitive().isNumber()) {
+            JsonObject requestData = clientRequest.getData();
+            if (requestData == null || !requestData.has("courseId")
+                    || requestData.get("courseId").isJsonNull()
+                    || !requestData.get("courseId").isJsonPrimitive()
+                    || !requestData.get("courseId").getAsJsonPrimitive().isNumber()) {
                 return new Response(false, "Valid courseId is required", null);
             }
 
-            int courseId = data.get("courseId").getAsInt();
-            var sections = courseService.getSectionsByCourseId(courseId);
-            JsonArray sectionArray = new JsonArray();
+            int courseId = requestData.get("courseId").getAsInt();
 
-            for (CourseSection section : sections) {
+            var sectionList = courseService.getSectionsByCourseId(courseId);
+            JsonArray sectionJsonArray = new JsonArray();
+
+            for (CourseSection section : sectionList) {
                 JsonObject sectionData = new JsonObject();
                 sectionData.addProperty("sectionId", section.getSectionId());
                 sectionData.addProperty("sectionCode", section.getSectionCode());
@@ -210,10 +218,11 @@ public class ClientHandler implements Runnable {
                 sectionData.addProperty("maxCapacity", section.getMaxCapacity());
                 sectionData.addProperty("status", section.getStatus());
                 sectionData.addProperty("courseId", section.getCourseId());
-                sectionArray.add(sectionData);
+
+                sectionJsonArray.add(sectionData);
             }
 
-            return new Response(true, "Course section retrieved successfully", sectionArray);
+            return new Response(true, "Course section retrieved successfully", sectionJsonArray);
 
         } catch (IllegalArgumentException e) {
             return new Response(false, "Invalid courseId", null);
@@ -223,7 +232,8 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleRegisterSection(Request request) {
+    private Response handleRegisterSection(Request clientRequest) {
+
         if (authenticatedUser == null) {
             return new Response(false, "Please login before registering a course section.", null);
         }
@@ -232,54 +242,51 @@ public class ClientHandler implements Runnable {
         }
 
         try {
-            JsonObject data = request.getData();
-            if (data == null || !data.has("sectionId")
-                    || data.get("sectionId").isJsonNull()
-                    || !data.get("sectionId").isJsonPrimitive()
-                    || !data.get("sectionId").getAsJsonPrimitive().isNumber()) {
+            JsonObject requestData = clientRequest.getData();
+            if (requestData == null || !requestData.has("sectionId")
+                    || requestData.get("sectionId").isJsonNull()
+                    || !requestData.get("sectionId").isJsonPrimitive()
+                    || !requestData.get("sectionId").getAsJsonPrimitive().isNumber()) {
                 return new Response(false, "Valid sectionId is required.", null);
             }
 
-            int sectionId = data.get("sectionId").getAsInt();
+            int sectionId = requestData.get("sectionId").getAsInt();
             if (sectionId <= 0) {
                 return new Response(false, "Invalid section ID.", null);
             }
 
             int studentId = authenticatedUser.getUserId();
 
-            String result = registrationService.registerSection(
+            String registrationResult = registrationService.registerSection(
                     studentId,
-                    sectionId
-            );
+                    sectionId);
 
-            boolean success = "Registration successfully".equals(result);
+            boolean registrationSuccessful = "Registration successfully".equals(registrationResult);
 
-            if (success && udpServer != null) {
+            if (registrationSuccessful && udpNotificationServer != null) {
                 try {
-                    String[] info = courseService.getSectionNotificationInfo(sectionId);
+                    String[] sectionNotificationInfo = courseService.getSectionNotificationInfo(sectionId);
 
-                    if (info != null && info.length >= 2) {
-                        String sectionCode = info[0] == null ? "" : info[0];
-                        String courseName = info[1] == null ? "" : info[1];
+                    if (sectionNotificationInfo != null && sectionNotificationInfo.length >= 2) {
+                        String sectionCode = sectionNotificationInfo[0] == null ? "" : sectionNotificationInfo[0];
+                        String courseName = sectionNotificationInfo[1] == null ? "" : sectionNotificationInfo[1];
 
-                        udpServer.broadcastStudentRegistered(
+                        udpNotificationServer.broadcastStudentRegistered(
                                 studentId,
                                 authenticatedUser.getUsername(),
                                 sectionId,
                                 sectionCode,
-                                courseName
-                        );
+                                courseName);
                     }
 
                 } catch (SQLException e) {
                     System.err.println(
                             "Registration succeeded, but notification data could not be retrieved: "
-                            + e.getMessage()
-                    );
+                                    + e.getMessage());
                 }
             }
 
-            return new Response(success, result, null);
+            return new Response(registrationSuccessful, registrationResult, null);
 
         } catch (SQLException e) {
             e.printStackTrace();
@@ -287,65 +294,66 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleCancelRegistration(Request request) {
+    private Response handleCancelRegistration(Request clientRequest) {
+
         if (authenticatedUser == null) {
             return new Response(false, "Please login before cancelling registration.", null);
         }
+
         if (!"STUDENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Only student can cancel registrations.", null);
         }
 
         try {
-            JsonObject data = request.getData();
-            if (data == null || !data.has("sectionId")
-                    || data.get("sectionId").isJsonNull()
-                    || !data.get("sectionId").isJsonPrimitive()
-                    || !data.get("sectionId").getAsJsonPrimitive().isNumber()) {
+            JsonObject requestData = clientRequest.getData();
+
+            if (requestData == null || !requestData.has("sectionId")
+                    || requestData.get("sectionId").isJsonNull()
+                    || !requestData.get("sectionId").isJsonPrimitive()
+                    || !requestData.get("sectionId").getAsJsonPrimitive().isNumber()) {
+
                 return new Response(false, "Valid sectionId is required", null);
             }
 
-            int sectionId = data.get("sectionId").getAsInt();
+            int sectionId = requestData.get("sectionId").getAsInt();
+
             if (sectionId <= 0) {
                 return new Response(false, "Invalid sectionId", null);
             }
 
             int studentId = authenticatedUser.getUserId();
 
-            String result = registrationService.cancelRegistration(
+            String cancellationResult = registrationService.cancelRegistration(
                     studentId,
-                    sectionId
-            );
+                    sectionId);
 
-            boolean success = "Cancellation successfully".equals(result);
+            boolean cancellationSuccessful = "Cancellation successfully".equals(cancellationResult);
 
-            System.out.println(
-                    "[TCP] Student " + studentId
-                    + " cancelled Section " + sectionId
-            );
-
-            if (success && udpServer != null) {
-            try {
-                String[] info = courseService.getSectionNotificationInfo(sectionId);
-
-                if (info != null && info.length >= 2) {
-                    udpServer.broadcastStudentCancelled(
-                            studentId,
-                            authenticatedUser.getUsername(),
-                            sectionId,
-                            info[0],
-                            info[1]
-                    );
-                }
-
-            } catch (SQLException e) {
-                System.err.println(
-                        "Cancellation succeeded, but notification data could not be retrieved: "
-                        + e.getMessage()
-                );
+            if (cancellationSuccessful) {
+                System.out.println("[TCP] Student " + studentId + " cancelled Section " + sectionId);
             }
-        }
 
-            return new Response(success, result, null);
+            if (cancellationSuccessful && udpNotificationServer != null) {
+                try {
+                    String[] sectionNotificationInfo = courseService.getSectionNotificationInfo(sectionId);
+
+                    if (sectionNotificationInfo != null && sectionNotificationInfo.length >= 2) {
+                        udpNotificationServer.broadcastStudentCancelled(
+                                studentId,
+                                authenticatedUser.getUsername(),
+                                sectionId,
+                                sectionNotificationInfo[0],
+                                sectionNotificationInfo[1]);
+                    }
+
+                } catch (SQLException e) {
+                    System.err.println(
+                            "Cancellation succeeded, but notification data could not be retrieved: "
+                                    + e.getMessage());
+                }
+            }
+
+            return new Response(cancellationSuccessful, cancellationResult, null);
 
         } catch (SQLException e) {
             e.printStackTrace();
@@ -354,6 +362,7 @@ public class ClientHandler implements Runnable {
     }
 
     private Response handleGetRegistrations() {
+
         if (authenticatedUser == null) {
             return new Response(false, "Please login first.", null);
         }
@@ -362,25 +371,25 @@ public class ClientHandler implements Runnable {
         }
 
         try {
-            var registrations = registrationService.getRegistrationsByStudentId(
-                    authenticatedUser.getUserId()
-            );
+            var registrationList = registrationService.getRegistrationsByStudentId(
+                    authenticatedUser.getUserId());
 
-            JsonArray registrationArray = new JsonArray();
-            for (RegistrationInfo registration : registrations) {
-                JsonObject data = new JsonObject();
-                data.addProperty("registrationId", registration.getRegistrationId());
-                data.addProperty("sectionId", registration.getSectionId());
-                data.addProperty("courseCode", registration.getCourseCode());
-                data.addProperty("courseName", registration.getCourseName());
-                data.addProperty("sectionCode", registration.getSectionCode());
-                data.addProperty("semester", registration.getSemester());
-                data.addProperty("academicYear", registration.getAcademicYear());
-                data.addProperty("status", registration.getStatus());
-                registrationArray.add(data);
+            JsonArray registrationJsonArray = new JsonArray();
+            for (RegistrationInfo registration : registrationList) {
+                JsonObject registrationData = new JsonObject();
+                registrationData.addProperty("registrationId", registration.getRegistrationId());
+                registrationData.addProperty("sectionId", registration.getSectionId());
+                registrationData.addProperty("courseCode", registration.getCourseCode());
+                registrationData.addProperty("courseName", registration.getCourseName());
+                registrationData.addProperty("sectionCode", registration.getSectionCode());
+                registrationData.addProperty("semester", registration.getSemester());
+                registrationData.addProperty("academicYear", registration.getAcademicYear());
+                registrationData.addProperty("status", registration.getStatus());
+
+                registrationJsonArray.add(registrationData);
             }
 
-            return new Response(true, "Registrations retrieved successfully", registrationArray);
+            return new Response(true, "Registrations retrieved successfully", registrationJsonArray);
 
         } catch (SQLException e) {
             e.printStackTrace();
@@ -388,29 +397,40 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleOpenSection(Request request) {
+    private Response handleOpenSection(Request clientRequest) {
+
         if (authenticatedUser == null || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Management permission required.", null);
         }
 
         try {
-            JsonObject data = request.getData();
-            if (data == null || !data.has("sectionId")
-                    || data.get("sectionId").isJsonNull()
-                    || !data.get("sectionId").isJsonPrimitive()
-                    || !data.get("sectionId").getAsJsonPrimitive().isNumber()) {
+            JsonObject requestData = clientRequest.getData();
+            if (requestData == null || !requestData.has("sectionId")
+                    || requestData.get("sectionId").isJsonNull()
+                    || !requestData.get("sectionId").isJsonPrimitive()
+                    || !requestData.get("sectionId").getAsJsonPrimitive().isNumber()) {
                 return new Response(false, "Valid sectionId is required.", null);
             }
 
-            int sectionId = data.get("sectionId").getAsInt();
-            boolean updated = courseService.openSection(sectionId);
-            if (!updated) {
+            int sectionId = requestData.get("sectionId").getAsInt();
+            boolean sectionUpdated = courseService.openSection(sectionId);
+            if (!sectionUpdated) {
                 return new Response(false, "Section not found.", null);
             }
 
-            String[] info = courseService.getSectionNotificationInfo(sectionId);
-            String sectionCode = (info != null && info[0] != null) ? info[0] : "";
-            String courseName = (info != null && info[1] != null) ? info[1] : "";
+            String[] sectionNotificationInfo = courseService.getSectionNotificationInfo(sectionId);
+
+            String sectionCode = (sectionNotificationInfo != null
+                    && sectionNotificationInfo.length >= 2
+                    && sectionNotificationInfo[0] != null)
+                            ? sectionNotificationInfo[0]
+                            : "";
+
+            String courseName = (sectionNotificationInfo != null
+                    && sectionNotificationInfo.length >= 2
+                    && sectionNotificationInfo[1] != null)
+                            ? sectionNotificationInfo[1]
+                            : "";
             notifyCourseOpened(sectionId, sectionCode, courseName);
 
             return new Response(true, "Section opened successfully.", null);
@@ -423,23 +443,24 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleCloseSection(Request request) {
+    private Response handleCloseSection(Request clientRequest) {
+
         if (authenticatedUser == null || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Management permission required.", null);
         }
 
         try {
-            JsonObject data = request.getData();
-            if (data == null || !data.has("sectionId")
-                    || data.get("sectionId").isJsonNull()
-                    || !data.get("sectionId").isJsonPrimitive()
-                    || !data.get("sectionId").getAsJsonPrimitive().isNumber()) {
+            JsonObject requestData = clientRequest.getData();
+            if (requestData == null || !requestData.has("sectionId")
+                    || requestData.get("sectionId").isJsonNull()
+                    || !requestData.get("sectionId").isJsonPrimitive()
+                    || !requestData.get("sectionId").getAsJsonPrimitive().isNumber()) {
                 return new Response(false, "Valid sectionId is required.", null);
             }
 
-            int sectionId = data.get("sectionId").getAsInt();
-            boolean updated = courseService.closeSection(sectionId);
-            return updated
+            int sectionId = requestData.get("sectionId").getAsInt();
+            boolean sectionUpdated = courseService.closeSection(sectionId);
+            return sectionUpdated
                     ? new Response(true, "Section closed successfully.", null)
                     : new Response(false, "Section not found.", null);
 
@@ -451,26 +472,28 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleUpdateCapacity(Request request) {
+    private Response handleUpdateCapacity(Request clientRequest) {
+
         if (authenticatedUser == null || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Management permission required.", null);
         }
 
         try {
-            JsonObject data = request.getData();
-            if (data == null || !data.has("sectionId") || !data.has("maxCapacity")
-                    || data.get("sectionId").isJsonNull() || data.get("maxCapacity").isJsonNull()
-                    || !data.get("sectionId").isJsonPrimitive()
-                    || !data.get("sectionId").getAsJsonPrimitive().isNumber()
-                    || !data.get("maxCapacity").isJsonPrimitive()
-                    || !data.get("maxCapacity").getAsJsonPrimitive().isNumber()) {
+            JsonObject requestData = clientRequest.getData();
+            if (requestData == null || !requestData.has("sectionId") || !requestData.has("maxCapacity")
+                    || requestData.get("sectionId").isJsonNull() || requestData.get("maxCapacity").isJsonNull()
+                    || !requestData.get("sectionId").isJsonPrimitive()
+                    || !requestData.get("sectionId").getAsJsonPrimitive().isNumber()
+                    || !requestData.get("maxCapacity").isJsonPrimitive()
+                    || !requestData.get("maxCapacity").getAsJsonPrimitive().isNumber()) {
                 return new Response(false, "Valid sectionId and maxCapacity are required.", null);
             }
 
-            int sectionId = data.get("sectionId").getAsInt();
-            int maxCapacity = data.get("maxCapacity").getAsInt();
-            boolean updated = courseService.updateCapacity(sectionId, maxCapacity);
-            return updated
+            int sectionId = requestData.get("sectionId").getAsInt();
+            int maxCapacity = requestData.get("maxCapacity").getAsInt();
+            boolean capacityUpdated = courseService.updateCapacity(sectionId, maxCapacity);
+
+            return capacityUpdated
                     ? new Response(true, "Capacity updated successfully.", null)
                     : new Response(false, "Section not found.", null);
 
@@ -481,8 +504,8 @@ public class ClientHandler implements Runnable {
             return new Response(false, "Unable to update capacity.", null);
         }
     }
-    
-    private Response handleGetSectionRegistrations(Request request) {
+
+    private Response handleGetSectionRegistrations(Request clientRequest) {
 
         if (authenticatedUser == null
                 || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
@@ -490,79 +513,69 @@ public class ClientHandler implements Runnable {
             return new Response(
                     false,
                     "Management permission required.",
-                    null
-            );
+                    null);
         }
 
         try {
-            JsonObject data = request.getData();
+            JsonObject requestData = clientRequest.getData();
 
-            if (data == null
-                    || !data.has("sectionId")
-                    || data.get("sectionId").isJsonNull()
-                    || !data.get("sectionId").isJsonPrimitive()
-                    || !data.get("sectionId")
+            if (requestData == null
+                    || !requestData.has("sectionId")
+                    || requestData.get("sectionId").isJsonNull()
+                    || !requestData.get("sectionId").isJsonPrimitive()
+                    || !requestData.get("sectionId")
                             .getAsJsonPrimitive().isNumber()) {
 
                 return new Response(
                         false,
                         "Valid sectionId is required.",
-                        null
-                );
+                        null);
             }
 
-            int sectionId = data.get("sectionId").getAsInt();
+            int sectionId = requestData.get("sectionId").getAsInt();
 
             if (sectionId <= 0) {
                 return new Response(
                         false,
                         "Invalid section ID.",
-                        null
-                );
+                        null);
             }
 
-            var registrations =
-                    registrationService.getRegistrationsBySectionId(sectionId);
+            var registrationList = registrationService.getRegistrationsBySectionId(sectionId);
 
-            JsonArray registrationArray = new JsonArray();
+            JsonArray registrationJsonArray = new JsonArray();
 
-            for (var registration : registrations) {
+            for (var registration : registrationList) {
 
-                JsonObject item = new JsonObject();
+                JsonObject registrationData = new JsonObject();
 
-                item.addProperty(
+                registrationData.addProperty(
                         "registrationId",
-                        (Integer) registration.get("registrationId")
-                );
+                        (Integer) registration.get("registrationId"));
 
-                item.addProperty(
+                registrationData.addProperty(
                         "studentId",
-                        (Integer) registration.get("studentId")
-                );
+                        (Integer) registration.get("studentId"));
 
-                item.addProperty(
+                registrationData.addProperty(
                         "studentName",
-                        (String) registration.get("studentName")
-                );
+                        (String) registration.get("studentName"));
 
-                item.addProperty(
+                registrationData.addProperty(
                         "status",
-                        (String) registration.get("status")
-                );
+                        (String) registration.get("status"));
 
-                item.addProperty(
+                registrationData.addProperty(
                         "registeredAt",
-                        (String) registration.get("registeredAt")
-                );
+                        (String) registration.get("registeredAt"));
 
-                registrationArray.add(item);
+                registrationJsonArray.add(registrationData);
             }
 
             return new Response(
                     true,
                     "Section registrations retrieved successfully.",
-                    registrationArray
-            );
+                    registrationJsonArray);
 
         } catch (IllegalArgumentException e) {
 
@@ -575,9 +588,8 @@ public class ClientHandler implements Runnable {
             return new Response(
                     false,
                     "Unable to retrieve section registrations.",
-                    null
-            );
+                    null);
         }
     }
-    
+
 }

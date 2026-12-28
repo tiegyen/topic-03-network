@@ -10,17 +10,17 @@ import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class TcpServer implements AutoCloseable{
+public class TcpServer implements AutoCloseable {
 
-    private final ExecutorService clientPool = Executors.newFixedThreadPool(NetworkConfig.MAX_CLIENT);
+    private final ExecutorService clientThreadPool = Executors.newFixedThreadPool(NetworkConfig.MAX_CLIENT);
 
-    private final UDPServer udpServer;
+    private final UDPServer udpNotificationServer;
 
-    private ServerSocket serverSocket;
-    private volatile boolean running;
+    private ServerSocket tcpServerSocket;
+    private volatile boolean isRunning;
 
     public TcpServer() {
-        this.udpServer = new UDPServer();
+        this.udpNotificationServer = new UDPServer();
     }
 
     public static void main(String[] args) {
@@ -30,67 +30,50 @@ public class TcpServer implements AutoCloseable{
         server.start();
     }
 
-    public void start() 
-    {
-       
-        try 
-        {
-            udpServer.start();
+    public void start() {
 
-            serverSocket = new ServerSocket(NetworkConfig.TCP_PORT);
-            running = true;
+        try {
+            udpNotificationServer.start();
+
+            tcpServerSocket = new ServerSocket(NetworkConfig.TCP_PORT);
+            isRunning = true;
 
             System.out.println("TCP server is running on port " + NetworkConfig.TCP_PORT);
 
-            while (running)
-            {
-                Socket clientSocket = serverSocket.accept();
+            while (isRunning) {
+                Socket clientSocket = tcpServerSocket.accept();
 
                 System.out.println("TCP Client connected: " + clientSocket.getRemoteSocketAddress());
 
-                ClientHandler clientHandler = new ClientHandler(clientSocket, udpServer);
-                clientPool.execute(clientHandler);
+                ClientHandler clientHandler = new ClientHandler(clientSocket, udpNotificationServer);
+                clientThreadPool.execute(clientHandler);
             }
-        }
-        catch (SocketException e)
-        {
-            if (running)
-            {
+        } catch (SocketException e) {
+            if (isRunning) {
                 System.err.println("TCP socket error: " + e.getMessage());
-            }
-            else
-            {
+            } else {
                 System.err.println("Server startup/socket error: " + e.getMessage());
             }
-        }
-        catch (IOException e)
-        {
+        } catch (IOException e) {
             System.err.println("TCP server error: " + e.getMessage());
-        }
-        finally
-        {
+        } finally {
             close();
         }
     }
 
-    @Override 
-    public void close()
-    {
-        running = false;
+    @Override
+    public void close() {
+        isRunning = false;
 
-        if (serverSocket != null && !serverSocket.isClosed())
-        {
-            try
-            {
-                serverSocket.close();
-            }
-            catch (IOException e)
-            {
+        if (tcpServerSocket != null && !tcpServerSocket.isClosed()) {
+            try {
+                tcpServerSocket.close();
+            } catch (IOException e) {
                 System.err.println("Error closing TCP server: " + e.getMessage());
             }
         }
-        udpServer.close();
-        clientPool.shutdown();
+        udpNotificationServer.close();
+        clientThreadPool.shutdown();
 
         System.out.println("TCP server stopped.");
     }

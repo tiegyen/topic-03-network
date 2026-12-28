@@ -20,9 +20,8 @@ public class UserDao {
                 """;
 
         try (
-            Connection connection = DatabaseConnection.getConnection();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+                Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, username);
 
@@ -31,12 +30,11 @@ public class UserDao {
                 if (resultSet.next()) {
 
                     User user = new User(
-                        resultSet.getInt("user_id"),
-                        resultSet.getString("username"),
-                        resultSet.getString("password_hash"),
-                        resultSet.getBoolean("is_active"),
-                        resultSet.getString("role")
-                    );
+                            resultSet.getInt("user_id"),
+                            resultSet.getString("username"),
+                            resultSet.getString("password_hash"),
+                            resultSet.getBoolean("is_active"),
+                            resultSet.getString("role"));
 
                     return Optional.of(user);
                 }

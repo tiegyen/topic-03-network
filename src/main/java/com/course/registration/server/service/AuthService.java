@@ -29,8 +29,7 @@ public class AuthService {
 
         boolean passwordValid = PasswordUtil.verifyPassword(
                 password,
-                user.getPasswordHash()
-        );
+                user.getPasswordHash());
 
         if (!passwordValid) {
             return Optional.empty();

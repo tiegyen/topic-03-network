@@ -28,8 +28,7 @@ public class Main extends Application {
 
     private StudentService studentClient = new StudentService();
 
-    private final ExecutorService networkExecutor =
-            Executors.newSingleThreadExecutor();
+    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
 
     private Stage primaryStage;
 
@@ -41,14 +40,11 @@ public class Main extends Application {
     private TableView<JsonObject> sectionTable;
     private TableView<JsonObject> registrationTable;
 
-    private final ObservableList<JsonObject> courses =
-            FXCollections.observableArrayList();
+    private final ObservableList<JsonObject> courses = FXCollections.observableArrayList();
 
-    private final ObservableList<JsonObject> sections =
-            FXCollections.observableArrayList();
+    private final ObservableList<JsonObject> sections = FXCollections.observableArrayList();
 
-    private final ObservableList<JsonObject> registrations =
-            FXCollections.observableArrayList();
+    private final ObservableList<JsonObject> registrations = FXCollections.observableArrayList();
 
     @Override
     public void start(Stage stage) {
@@ -92,9 +88,8 @@ public class Main extends Application {
 
         loginButton.setStyle(
                 "-fx-background-color: #2563EB;" +
-                "-fx-text-fill: white;" +
-                "-fx-font-weight: bold;"
-        );
+                        "-fx-text-fill: white;" +
+                        "-fx-font-weight: bold;");
 
         Label loginMessage = new Label();
         loginMessage.setWrapText(true);
@@ -107,18 +102,16 @@ public class Main extends Application {
                 new Label("Password"),
                 passwordField,
                 loginButton,
-                loginMessage
-        );
+                loginMessage);
 
         form.setPadding(new Insets(25));
         form.setMaxWidth(360);
 
         form.setStyle(
                 "-fx-background-color: white;" +
-                "-fx-background-radius: 10;" +
-                "-fx-border-color: #DDDDDD;" +
-                "-fx-border-radius: 10;"
-        );
+                        "-fx-background-radius: 10;" +
+                        "-fx-border-color: #DDDDDD;" +
+                        "-fx-border-radius: 10;");
 
         VBox root = new VBox(12, title, subtitle, form);
 
@@ -133,8 +126,7 @@ public class Main extends Application {
 
             if (username.isEmpty() || password.isEmpty()) {
                 loginMessage.setText(
-                        "Please enter username and password."
-                );
+                        "Please enter username and password.");
                 return;
             }
 
@@ -147,8 +139,7 @@ public class Main extends Application {
 
                     studentClient.connect();
 
-                    Response response =
-                            studentClient.login(username, password);
+                    Response response = studentClient.login(username, password);
 
                     Platform.runLater(() -> {
 
@@ -164,8 +155,7 @@ public class Main extends Application {
                             studentClient.disconnect();
 
                             loginMessage.setText(
-                                    response.getMessage()
-                            );
+                                    response.getMessage());
                         }
                     });
 
@@ -178,8 +168,7 @@ public class Main extends Application {
                         loginButton.setDisable(false);
 
                         loginMessage.setText(
-                                "Connection failed: " + e.getMessage()
-                        );
+                                "Connection failed: " + e.getMessage());
                     });
                 }
             });
@@ -188,8 +177,7 @@ public class Main extends Application {
         passwordField.setOnAction(event -> loginButton.fire());
 
         primaryStage.setScene(
-                new Scene(root, 900, 600)
-        );
+                new Scene(root, 900, 600));
     }
 
     // ================= DASHBOARD =================
@@ -200,16 +188,14 @@ public class Main extends Application {
         title.setFont(Font.font(23));
 
         Label welcome = new Label(
-                "Welcome, " + currentUsername + "!"
-        );
+                "Welcome, " + currentUsername + "!");
 
         Button logoutButton = new Button("Logout");
 
         HBox header = new HBox(
                 15,
                 new VBox(5, title, welcome),
-                logoutButton
-        );
+                logoutButton);
 
         header.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(header.getChildren().get(0), Priority.ALWAYS);
@@ -229,16 +215,13 @@ public class Main extends Application {
         registrationTable.setItems(registrations);
 
         courseTable.setPlaceholder(
-                new Label("No courses available")
-        );
+                new Label("No courses available"));
 
         sectionTable.setPlaceholder(
-                new Label("Select a course to view sections")
-        );
+                new Label("Select a course to view sections"));
 
         registrationTable.setPlaceholder(
-                new Label("You have no registered sections")
-        );
+                new Label("You have no registered sections"));
 
         courseTable.getSelectionModel()
                 .selectedItemProperty()
@@ -262,8 +245,7 @@ public class Main extends Application {
                 10,
                 registerButton,
                 cancelButton,
-                refreshButton
-        );
+                refreshButton);
 
         actionButtons.setAlignment(Pos.CENTER_LEFT);
 
@@ -288,8 +270,7 @@ public class Main extends Application {
                 actionButtons,
                 registrationLabel,
                 registrationTable,
-                messageLabel
-        );
+                messageLabel);
 
         content.setPadding(new Insets(20));
 
@@ -303,8 +284,7 @@ public class Main extends Application {
         VBox.setVgrow(registrationTable, Priority.ALWAYS);
 
         primaryStage.setScene(
-                new Scene(root, 1100, 850)
-        );
+                new Scene(root, 1100, 850));
 
         refreshDashboard();
     }
@@ -343,11 +323,9 @@ public class Main extends Application {
     private void addColumn(
             TableView<JsonObject> table,
             String title,
-            String field
-    ) {
+            String field) {
 
-        TableColumn<JsonObject, String> column =
-                new TableColumn<>(title);
+        TableColumn<JsonObject, String> column = new TableColumn<>(title);
 
         column.setCellValueFactory(cell -> {
 
@@ -356,8 +334,7 @@ public class Main extends Application {
             return new SimpleStringProperty(
                     value == null || value.isJsonNull()
                             ? ""
-                            : value.getAsString()
-            );
+                            : value.getAsString());
         });
 
         column.setPrefWidth(120);
@@ -373,26 +350,20 @@ public class Main extends Application {
             try {
 
                 Response courseResponse = studentClient.getCourses();
-                Response registrationResponse =
-                        studentClient.getRegistrations();
+                Response registrationResponse = studentClient.getRegistrations();
 
                 if (!courseResponse.isSuccess()
                         || !registrationResponse.isSuccess()) {
 
-                    Platform.runLater(() ->
-                            messageLabel.setText(
-                                    "Unable to load dashboard data."
-                            )
-                    );
+                    Platform.runLater(() -> messageLabel.setText(
+                            "Unable to load dashboard data."));
 
                     return;
                 }
 
-                JsonArray courseData =
-                        courseResponse.getData().getAsJsonArray();
+                JsonArray courseData = courseResponse.getData().getAsJsonArray();
 
-                JsonArray registrationData =
-                        registrationResponse.getData().getAsJsonArray();
+                JsonArray registrationData = registrationResponse.getData().getAsJsonArray();
 
                 Platform.runLater(() -> {
 
@@ -409,17 +380,13 @@ public class Main extends Application {
                     }
 
                     messageLabel.setText(
-                            "Dashboard data loaded successfully."
-                    );
+                            "Dashboard data loaded successfully.");
                 });
 
             } catch (Exception e) {
 
-                Platform.runLater(() ->
-                        messageLabel.setText(
-                                "Error: " + e.getMessage()
-                        )
-                );
+                Platform.runLater(() -> messageLabel.setText(
+                        "Error: " + e.getMessage()));
             }
         });
     }
@@ -430,8 +397,7 @@ public class Main extends Application {
 
             try {
 
-                Response response =
-                        studentClient.getCourseSections(courseId);
+                Response response = studentClient.getCourseSections(courseId);
 
                 Platform.runLater(() -> {
 
@@ -442,23 +408,19 @@ public class Main extends Application {
                         return;
                     }
 
-                    JsonArray data =
-                            response.getData().getAsJsonArray();
+                    JsonArray data = response.getData().getAsJsonArray();
 
                     for (JsonElement element : data) {
                         sections.add(element.getAsJsonObject());
                     }
 
                     messageLabel.setText(
-                            "Course sections loaded."
-                    );
+                            "Course sections loaded.");
                 });
 
             } catch (Exception e) {
 
-                Platform.runLater(() ->
-                        messageLabel.setText(e.getMessage())
-                );
+                Platform.runLater(() -> messageLabel.setText(e.getMessage()));
             }
         });
     }
@@ -467,8 +429,7 @@ public class Main extends Application {
 
     private void registerSelectedSection() {
 
-        JsonObject selected =
-                sectionTable.getSelectionModel().getSelectedItem();
+        JsonObject selected = sectionTable.getSelectionModel().getSelectedItem();
 
         if (selected == null) {
             messageLabel.setText("Please select a course section.");
@@ -481,8 +442,7 @@ public class Main extends Application {
 
             try {
 
-                Response response =
-                        studentClient.registerSection(sectionId);
+                Response response = studentClient.registerSection(sectionId);
 
                 Platform.runLater(() -> {
 
@@ -495,9 +455,7 @@ public class Main extends Application {
 
             } catch (Exception e) {
 
-                Platform.runLater(() ->
-                        messageLabel.setText(e.getMessage())
-                );
+                Platform.runLater(() -> messageLabel.setText(e.getMessage()));
             }
         });
     }
@@ -506,13 +464,11 @@ public class Main extends Application {
 
     private void cancelSelectedRegistration() {
 
-        JsonObject selected =
-                registrationTable.getSelectionModel().getSelectedItem();
+        JsonObject selected = registrationTable.getSelectionModel().getSelectedItem();
 
         if (selected == null) {
             messageLabel.setText(
-                    "Please select a registration to cancel."
-            );
+                    "Please select a registration to cancel.");
             return;
         }
 
@@ -522,8 +478,7 @@ public class Main extends Application {
 
             try {
 
-                Response response =
-                        studentClient.cancelRegistration(sectionId);
+                Response response = studentClient.cancelRegistration(sectionId);
 
                 Platform.runLater(() -> {
 
@@ -536,9 +491,7 @@ public class Main extends Application {
 
             } catch (Exception e) {
 
-                Platform.runLater(() ->
-                        messageLabel.setText(e.getMessage())
-                );
+                Platform.runLater(() -> messageLabel.setText(e.getMessage()));
             }
         });
     }
