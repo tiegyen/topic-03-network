@@ -22,6 +22,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.course.registration.client.udp.ManagementUdpClient;
+import com.course.registration.common.protocol.UdpMessage;
+
 public class ManagementController {
 
     private final ManagementService service = new ManagementService();
@@ -56,10 +58,8 @@ public class ManagementController {
         return userId;
     }
 
-   
-
     private void showLogin() {
-        root.setTop(null); 
+        root.setTop(null);
 
         Label title = new Label("Management Login");
         title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
@@ -76,8 +76,7 @@ public class ManagementController {
                 usernameField,
                 passwordField,
                 loginButton,
-                statusLabel
-        );
+                statusLabel);
 
         layout.setPadding(new Insets(30));
         layout.setMaxWidth(350);
@@ -102,107 +101,90 @@ public class ManagementController {
                 Response response = service.login(user, password);
 
                 if (!isSuccess(response)) {
-                    Platform.runLater(() ->
-                            statusLabel.setText(getMessage(response))
-                    );
+                    Platform.runLater(() -> statusLabel.setText(getMessage(response)));
                     return;
                 }
 
-            JsonObject data = getDataObject(response);
+                JsonObject data = getDataObject(response);
 
-            if (data == null) {
-                Platform.runLater(() ->
-                        statusLabel.setText("Invalid login response.")
-                );
-                return;
-            }
+                if (data == null) {
+                    Platform.runLater(() -> statusLabel.setText("Invalid login response."));
+                    return;
+                }
 
-            String role = getString(data, "role");
+                String role = getString(data, "role");
 
-            if (!"MANAGEMENT".equalsIgnoreCase(role)) {
-                service.close();
+                if (!"MANAGEMENT".equalsIgnoreCase(role)) {
+                    service.close();
 
-                Platform.runLater(() ->
-                        statusLabel.setText(
-                                "Access denied. Management account required."
-                        )
-                );
-                return;
-            }
+                    Platform.runLater(() -> statusLabel.setText(
+                            "Access denied. Management account required."));
+                    return;
+                }
 
-            this.username = getString(data, "username");
-            this.userId = getInt(data, "userId");
+                this.username = getString(data, "username");
+                this.userId = getInt(data, "userId");
 
-            try {
-                udpClient.start(userId, this::handleUdpNotification);
+                try {
+                    udpClient.start(userId, this::handleUdpNotification);
+                } catch (Exception ex) {
+                    System.err.println(
+                            "Cannot start Management UDP: " + ex.getMessage());
+                }
+
+                Platform.runLater(() -> {
+                    showDashboard();
+                    loadCourses();
+                });
+
             } catch (Exception ex) {
-                System.err.println(
-                        "Cannot start Management UDP: " + ex.getMessage()
-                );
+                Platform.runLater(() -> statusLabel.setText("Login error: " + ex.getMessage()));
             }
-
-            Platform.runLater(() -> {
-                showDashboard();
-                loadCourses();
-            });
-
-        } catch (Exception ex) {
-            Platform.runLater(() ->
-                    statusLabel.setText("Login error: " + ex.getMessage())
-            );
-        }
         });
     }
 
-    private void handleUdpNotification(String message) {
+    private void handleUdpNotification(UdpMessage message) {
 
-    String[] parts = message.split("\\|", -1);
+        if (message == null || message.getType() == null) {
+            return;
+        }
 
-    if (parts.length < 6) {
-        return;
+        String messageType = message.getType();
+
+        if (!"STUDENT_REGISTERED".equals(messageType)
+                && !"STUDENT_CANCELLED".equals(messageType)) {
+            return;
+        }
+
+        boolean registered = "STUDENT_REGISTERED".equals(messageType);
+
+        Platform.runLater(() -> {
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+
+            alert.setTitle("Student Registration Notification");
+
+            alert.setHeaderText(
+                    registered
+                            ? "A student has registered successfully!"
+                            : "A student has cancelled registration!");
+
+            alert.setContentText(
+                    "Student ID: " + message.getUserId()
+                            + "\nStudent Name: " + message.getUsername()
+                            + "\nSection ID: " + message.getSectionId()
+                            + "\nSection Code: " + message.getSectionCode()
+                            + "\nCourse: " + message.getCourseName());
+
+            alert.show();
+        });
     }
-
-    String messageType = parts[0];
-
-    if (!"STUDENT_REGISTERED".equals(messageType)
-            && !"STUDENT_CANCELLED".equals(messageType)) {
-        return;
-    }
-
-    boolean registered = "STUDENT_REGISTERED".equals(messageType);
-
-    Platform.runLater(() -> {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-
-        alert.setTitle("Student Registration Notification");
-
-        alert.setHeaderText(
-                registered
-                ? "A student has registered successfully!"
-                : "A student has cancelled registration!"
-        );
-
-        alert.setContentText(
-                "Student ID: " + parts[1]
-                + "\nStudent Name: " + parts[2]
-                + "\nSection ID: " + parts[3]
-                + "\nSection Code: " + parts[4]
-                + "\nCourse: " + parts[5]
-        );
-
-        alert.show();
-    });
-    }
-
-
 
     private void showDashboard() {
         Label title = new Label("Management Dashboard");
         title.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
 
         Label welcomeLabel = new Label(
-                "Welcome, " + (username == null ? "" : username)
-        );
+                "Welcome, " + (username == null ? "" : username));
 
         Button logoutButton = new Button("Logout");
         logoutButton.setOnAction(e -> handleLogout());
@@ -239,8 +221,7 @@ public class ManagementController {
                 closeButton,
                 capacityField,
                 updateCapacityButton,
-                viewRegistrationButton
-        );
+                viewRegistrationButton);
 
         VBox content = new VBox(
                 12,
@@ -251,8 +232,7 @@ public class ManagementController {
                 actionBar,
                 new Label("Section Registrations"),
                 registrationTable,
-                statusLabel
-        );
+                statusLabel);
 
         content.setPadding(new Insets(15));
         VBox.setVgrow(sectionTable, Priority.ALWAYS);
@@ -261,8 +241,6 @@ public class ManagementController {
         root.setTop(header);
         root.setCenter(content);
     }
-
-    
 
     @SuppressWarnings("deprecation")
     private void setupSectionTable() {
@@ -294,13 +272,9 @@ public class ManagementController {
 
     private void addColumn(TableView<JsonObject> table, String title, String field) {
         TableColumn<JsonObject, String> column = new TableColumn<>(title);
-        column.setCellValueFactory(cell ->
-                new SimpleStringProperty(getString(cell.getValue(), field))
-        );
+        column.setCellValueFactory(cell -> new SimpleStringProperty(getString(cell.getValue(), field)));
         table.getColumns().add(column);
     }
-
-    
 
     private void loadCourses() {
         statusLabel.setText("Loading courses...");
@@ -354,14 +328,10 @@ public class ManagementController {
                 });
 
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        statusLabel.setText("Load courses error: " + ex.getMessage())
-                );
+                Platform.runLater(() -> statusLabel.setText("Load courses error: " + ex.getMessage()));
             }
         });
     }
-
-   
 
     private void loadSections() {
         JsonObject selectedCourse = courseBox.getValue();
@@ -401,14 +371,10 @@ public class ManagementController {
                 });
 
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        statusLabel.setText("Load sections error: " + ex.getMessage())
-                );
+                Platform.runLater(() -> statusLabel.setText("Load sections error: " + ex.getMessage()));
             }
         });
     }
-
-    
 
     private void runSectionAction(String action) {
         JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
@@ -434,14 +400,10 @@ public class ManagementController {
                 });
 
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        statusLabel.setText(action + " error: " + ex.getMessage())
-                );
+                Platform.runLater(() -> statusLabel.setText(action + " error: " + ex.getMessage()));
             }
         });
     }
-
-    
 
     private void updateCapacity() {
         JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
@@ -484,14 +446,10 @@ public class ManagementController {
                 });
 
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        statusLabel.setText("Update capacity error: " + ex.getMessage())
-                );
+                Platform.runLater(() -> statusLabel.setText("Update capacity error: " + ex.getMessage()));
             }
         });
     }
-
-  
 
     private void loadRegistrations() {
         JsonObject selectedSection = sectionTable.getSelectionModel().getSelectedItem();
@@ -531,14 +489,10 @@ public class ManagementController {
                 });
 
             } catch (Exception ex) {
-                Platform.runLater(() ->
-                        statusLabel.setText("Load registrations error: " + ex.getMessage())
-                );
+                Platform.runLater(() -> statusLabel.setText("Load registrations error: " + ex.getMessage()));
             }
         });
     }
-
-    
 
     private void handleLogout() {
         udpClient.close();
@@ -566,8 +520,6 @@ public class ManagementController {
             service.close();
         }
     }
-
-   
 
     private boolean isSuccess(Response response) {
         return response != null && response.isSuccess();

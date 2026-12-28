@@ -8,6 +8,9 @@ import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 import java.io.IOException;
+import com.course.registration.common.protocol.UdpMessage;
+import com.google.gson.Gson;
+import com.google.gson.JsonSyntaxException;
 
 public class StudentUdpClient implements AutoCloseable {
 
@@ -17,7 +20,8 @@ public class StudentUdpClient implements AutoCloseable {
     private volatile boolean running;
     private Thread listenerThread;
     private DatagramSocket clientSocket;
-    
+    private final Gson gson = new Gson();
+
     private int currentStudentId = -1;
 
     public StudentUdpClient() {
@@ -30,28 +34,31 @@ public class StudentUdpClient implements AutoCloseable {
         this.listenPort = listenPort;
     }
 
-    public synchronized void start(int studentId, Consumer<String> onNotification) throws IOException {
+    public synchronized void start(int studentId, Consumer<UdpMessage> onNotification) throws IOException {
+
         if (running) {
             return;
         }
 
         DatagramSocket listeningSocket;
 
-        try 
-        {
+        try {
             clientSocket = new DatagramSocket(listenPort);
             listeningSocket = clientSocket;
             currentStudentId = studentId;
             running = true;
 
-            sendToServer("REGISTER|" + studentId);
-        }
-        catch (IOException e)
-        {
+            sendToServer(new UdpMessage(
+                    "REGISTER",
+                    studentId,
+                    null,
+                    0,
+                    null,
+                    null));
+        } catch (IOException e) {
             running = false;
 
-            if (clientSocket != null && !clientSocket.isClosed())
-            {
+            if (clientSocket != null && !clientSocket.isClosed()) {
                 clientSocket.close();
             }
             clientSocket = null;
@@ -66,15 +73,23 @@ public class StudentUdpClient implements AutoCloseable {
                     DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
                     listeningSocket.receive(packet);
 
-                    String message = new String(
+                    String json = new String(
                             packet.getData(),
                             packet.getOffset(),
                             packet.getLength(),
-                            StandardCharsets.UTF_8
-                    ).trim();
+                            StandardCharsets.UTF_8).trim();
 
-                    if (onNotification != null && !message.isEmpty()) {
-                        onNotification.accept(message);
+                    try {
+                        UdpMessage message = gson.fromJson(json, UdpMessage.class);
+
+                        if (onNotification != null
+                                && message != null
+                                && message.getType() != null) {
+                            onNotification.accept(message);
+                        }
+
+                    } catch (JsonSyntaxException e) {
+                        System.err.println("Invalid UDP notification: " + e.getMessage());
                     }
 
                 } catch (SocketException e) {
@@ -83,8 +98,7 @@ public class StudentUdpClient implements AutoCloseable {
                     }
                     break;
                 } catch (IOException e) {
-                    if (running)
-                    {
+                    if (running) {
                         System.err.println("UDP client receive error: " + e.getMessage());
                     }
                     break;
@@ -96,18 +110,22 @@ public class StudentUdpClient implements AutoCloseable {
         listenerThread.start();
     }
 
-    private void sendToServer(String payload) throws IOException {
+    private void sendToServer(UdpMessage message) throws IOException {
         if (clientSocket == null || clientSocket.isClosed()) {
             return;
         }
-        byte[] data = payload.getBytes(StandardCharsets.UTF_8);
+
+        String json = gson.toJson(message);
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+
         InetAddress serverAddress = InetAddress.getByName(serverHost);
+
         DatagramPacket packet = new DatagramPacket(
                 data,
                 data.length,
                 serverAddress,
-                serverPort
-        );
+                serverPort);
+
         clientSocket.send(packet);
     }
 
@@ -133,7 +151,13 @@ public class StudentUdpClient implements AutoCloseable {
         if (clientSocket != null && !clientSocket.isClosed()) {
             if (currentStudentId >= 0) {
                 try {
-                    sendToServer("UNREGISTER_STUDENT|" + currentStudentId);
+                    sendToServer(new UdpMessage(
+                            "UNREGISTER",
+                            currentStudentId,
+                            null,
+                            0,
+                            null,
+                            null));
                 } catch (IOException ignored) {
 
                 }

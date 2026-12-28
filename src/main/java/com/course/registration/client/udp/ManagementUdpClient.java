@@ -8,20 +8,21 @@ import com.course.registration.common.config.NetworkConfig;
 import java.net.DatagramPacket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
+import com.course.registration.common.protocol.UdpMessage;
+import com.google.gson.Gson;
+import com.google.gson.JsonSyntaxException;
 
-public class ManagementUdpClient implements AutoCloseable 
-{
+public class ManagementUdpClient implements AutoCloseable {
     private DatagramSocket socket;
     private Thread listenerThread;
     private volatile boolean running;
     private int managementId = -1;
-    
-    public synchronized void start(int managementId,
-        Consumer<String> onNotification
-    ) throws IOException {
+    private final Gson gson = new Gson();
 
-        if (running)
-        {
+    public synchronized void start(int managementId,
+            Consumer<UdpMessage> onNotification) throws IOException {
+
+        if (running) {
             return;
         }
 
@@ -29,48 +30,57 @@ public class ManagementUdpClient implements AutoCloseable
         this.managementId = managementId;
         running = true;
 
-        try 
-        {
-            sendToServer("REGISTER_MANAGEMENT|" + managementId);
-        }
-        catch (IOException e)
-        {
+        try {
+            sendToServer(new UdpMessage(
+                    "REGISTER_MANAGEMENT",
+                    managementId,
+                    null,
+                    0,
+                    null,
+                    null));
+        } catch (IOException e) {
             running = false;
             socket.close();
             socket = null;
             this.managementId = -1;
             throw e;
         }
-        
+
         DatagramSocket listeningSocket = socket;
         listenerThread = new Thread(() -> {
             byte[] buffer = new byte[2048];
-            while (running) 
-            {
-                try 
-                {
+            while (running) {
+                try {
                     DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
 
                     listeningSocket.receive(packet);
-                    String message = new String(packet.getData(),
-                packet.getOffset(), packet.getLength(),StandardCharsets.UTF_8).trim();
-                if (onNotification != null && !message.isEmpty())
-                    {
-                        onNotification.accept(message);
-                    } 
-                }
-                catch (SocketException e)
-                {
-                    if (running)
-                    {
+                    String json = new String(
+                            packet.getData(),
+                            packet.getOffset(),
+                            packet.getLength(),
+                            StandardCharsets.UTF_8).trim();
+
+                    try {
+                        UdpMessage message = gson.fromJson(json, UdpMessage.class);
+
+                        if (onNotification != null
+                                && message != null
+                                && message.getType() != null) {
+                            onNotification.accept(message);
+                        }
+
+                    } catch (JsonSyntaxException e) {
+                        System.err.println("Invalid Management UDP notification: "
+                                + e.getMessage());
+                    }
+
+                } catch (SocketException e) {
+                    if (running) {
                         System.err.println("Management UDP socket error: " + e.getMessage());
                     }
                     break;
-                }
-                catch (IOException e)
-                {
-                    if (running)
-                    {
+                } catch (IOException e) {
+                    if (running) {
                         System.err.println("Management UDP receive error: " + e.getMessage());
                     }
                     break;
@@ -84,48 +94,49 @@ public class ManagementUdpClient implements AutoCloseable
         System.out.println("Management UDP listener started on port: " + socket.getLocalPort());
     }
 
-    private void sendToServer(String message) throws IOException
-    {
-        if (socket == null || socket.isClosed())
-        {
+    private void sendToServer(UdpMessage message) throws IOException {
+        if (socket == null || socket.isClosed()) {
             throw new IOException("Management UDP socket is not available.");
         }
 
-        byte[] data = message.getBytes(StandardCharsets.UTF_8);
+        String json = gson.toJson(message);
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
 
         InetAddress address = InetAddress.getByName(NetworkConfig.SERVER_HOST);
 
-        DatagramPacket packet = new DatagramPacket(data, data.length, address, NetworkConfig.UDP_PORT);
+        DatagramPacket packet = new DatagramPacket(
+                data,
+                data.length,
+                address,
+                NetworkConfig.UDP_PORT);
 
         socket.send(packet);
     }
 
-    public boolean isRunning()
-    {
+    public boolean isRunning() {
         return running && socket != null && !socket.isClosed();
     }
 
     @Override
-    public synchronized void close() 
-    {
-        if (!running && socket == null)
-        {
+    public synchronized void close() {
+        if (!running && socket == null) {
             return;
         }
 
         running = false;
 
-        if (socket != null && !socket.isClosed())
-        {
-            try 
-            {
-                if (managementId > 0)
-                {
-                    sendToServer("UNREGISTER_MANAGEMENT|" + managementId);
+        if (socket != null && !socket.isClosed()) {
+            try {
+                if (managementId > 0) {
+                    sendToServer(new UdpMessage(
+                            "UNREGISTER_MANAGEMENT",
+                            managementId,
+                            null,
+                            0,
+                            null,
+                            null));
                 }
-            }
-            catch (IOException e)
-            {
+            } catch (IOException e) {
                 System.err.println("Cannot unregister Management UDP endpoint: " + e.getMessage());
             }
 
@@ -135,8 +146,7 @@ public class ManagementUdpClient implements AutoCloseable
         socket = null;
         managementId = -1;
 
-        if (listenerThread != null)
-        {
+        if (listenerThread != null) {
             listenerThread.interrupt();
             listenerThread = null;
         }
