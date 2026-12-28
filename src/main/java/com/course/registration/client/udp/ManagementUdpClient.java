@@ -13,22 +13,22 @@ import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 
 public class ManagementUdpClient implements AutoCloseable {
-    private DatagramSocket socket;
-    private Thread listenerThread;
-    private volatile boolean running;
-    private int managementId = -1;
+    private DatagramSocket udpSocket;
+    private Thread udpListenerThread;
+    private volatile boolean isRunning;
+    private int currentManagementId = -1;
     private final Gson gson = new Gson();
 
     public synchronized void start(int managementId,
             Consumer<UdpMessage> onNotification) throws IOException {
 
-        if (running) {
+        if (isRunning) {
             return;
         }
 
-        socket = new DatagramSocket(0);
-        this.managementId = managementId;
-        running = true;
+        udpSocket = new DatagramSocket(0);
+        this.currentManagementId = managementId;
+        isRunning = true;
 
         try {
             sendToServer(new UdpMessage(
@@ -39,34 +39,34 @@ public class ManagementUdpClient implements AutoCloseable {
                     null,
                     null));
         } catch (IOException e) {
-            running = false;
-            socket.close();
-            socket = null;
-            this.managementId = -1;
+            isRunning = false;
+            udpSocket.close();
+            udpSocket = null;
+            this.currentManagementId = -1;
             throw e;
         }
 
-        DatagramSocket listeningSocket = socket;
-        listenerThread = new Thread(() -> {
-            byte[] buffer = new byte[2048];
-            while (running) {
+        DatagramSocket udpListeningSocket = udpSocket;
+        udpListenerThread = new Thread(() -> {
+            byte[] receiveBuffer = new byte[2048];
+            while (isRunning) {
                 try {
-                    DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+                    DatagramPacket receivedPacket = new DatagramPacket(receiveBuffer, receiveBuffer.length);
 
-                    listeningSocket.receive(packet);
-                    String json = new String(
-                            packet.getData(),
-                            packet.getOffset(),
-                            packet.getLength(),
+                    udpListeningSocket.receive(receivedPacket);
+                    String receivedJson = new String(
+                            receivedPacket.getData(),
+                            receivedPacket.getOffset(),
+                            receivedPacket.getLength(),
                             StandardCharsets.UTF_8).trim();
 
                     try {
-                        UdpMessage message = gson.fromJson(json, UdpMessage.class);
+                        UdpMessage udpMessage = gson.fromJson(receivedJson, UdpMessage.class);
 
                         if (onNotification != null
-                                && message != null
-                                && message.getType() != null) {
-                            onNotification.accept(message);
+                                && udpMessage != null
+                                && udpMessage.getType() != null) {
+                            onNotification.accept(udpMessage);
                         }
 
                     } catch (JsonSyntaxException e) {
@@ -75,12 +75,12 @@ public class ManagementUdpClient implements AutoCloseable {
                     }
 
                 } catch (SocketException e) {
-                    if (running) {
+                    if (isRunning) {
                         System.err.println("Management UDP socket error: " + e.getMessage());
                     }
                     break;
                 } catch (IOException e) {
-                    if (running) {
+                    if (isRunning) {
                         System.err.println("Management UDP receive error: " + e.getMessage());
                     }
                     break;
@@ -88,49 +88,49 @@ public class ManagementUdpClient implements AutoCloseable {
             }
         }, "management-udp-listener");
 
-        listenerThread.setDaemon(true);
-        listenerThread.start();
+        udpListenerThread.setDaemon(true);
+        udpListenerThread.start();
 
-        System.out.println("Management UDP listener started on port: " + socket.getLocalPort());
+        System.out.println("Management UDP listener started on port: " + udpListeningSocket.getLocalPort());
     }
 
     private void sendToServer(UdpMessage message) throws IOException {
-        if (socket == null || socket.isClosed()) {
+        if (udpSocket == null || udpSocket.isClosed()) {
             throw new IOException("Management UDP socket is not available.");
         }
 
-        String json = gson.toJson(message);
-        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+        String messageJson = gson.toJson(message);
+        byte[] messageBytes = messageJson.getBytes(StandardCharsets.UTF_8);
 
-        InetAddress address = InetAddress.getByName(NetworkConfig.SERVER_HOST);
+        InetAddress serverAddress = InetAddress.getByName(NetworkConfig.SERVER_HOST);
 
-        DatagramPacket packet = new DatagramPacket(
-                data,
-                data.length,
-                address,
+        DatagramPacket sendPacket = new DatagramPacket(
+                messageBytes,
+                messageBytes.length,
+                serverAddress,
                 NetworkConfig.UDP_PORT);
 
-        socket.send(packet);
+        udpSocket.send(sendPacket);
     }
 
     public boolean isRunning() {
-        return running && socket != null && !socket.isClosed();
+        return isRunning && udpSocket != null && !udpSocket.isClosed();
     }
 
     @Override
     public synchronized void close() {
-        if (!running && socket == null) {
+        if (!isRunning && udpSocket == null) {
             return;
         }
 
-        running = false;
+        isRunning = false;
 
-        if (socket != null && !socket.isClosed()) {
+        if (udpSocket != null && !udpSocket.isClosed()) {
             try {
-                if (managementId > 0) {
+                if (currentManagementId > 0) {
                     sendToServer(new UdpMessage(
                             "UNREGISTER_MANAGEMENT",
-                            managementId,
+                            currentManagementId,
                             null,
                             0,
                             null,
@@ -140,15 +140,15 @@ public class ManagementUdpClient implements AutoCloseable {
                 System.err.println("Cannot unregister Management UDP endpoint: " + e.getMessage());
             }
 
-            socket.close();
+            udpSocket.close();
         }
 
-        socket = null;
-        managementId = -1;
+        udpSocket = null;
+        currentManagementId = -1;
 
-        if (listenerThread != null) {
-            listenerThread.interrupt();
-            listenerThread = null;
+        if (udpListenerThread != null) {
+            udpListenerThread.interrupt();
+            udpListenerThread = null;
         }
     }
 }

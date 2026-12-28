@@ -16,10 +16,10 @@ public class StudentUdpClient implements AutoCloseable {
 
     private final String serverHost;
     private final int serverPort;
-    private final int listenPort;
-    private volatile boolean running;
-    private Thread listenerThread;
-    private DatagramSocket clientSocket;
+    private final int clientListenPort;
+    private volatile boolean isRunning;
+    private Thread udpListenerThread;
+    private DatagramSocket udpSocket;
     private final Gson gson = new Gson();
 
     private int currentStudentId = -1;
@@ -28,25 +28,25 @@ public class StudentUdpClient implements AutoCloseable {
         this(NetworkConfig.SERVER_HOST, NetworkConfig.UDP_PORT, 0);
     }
 
-    public StudentUdpClient(String serverHost, int serverPort, int listenPort) {
+    public StudentUdpClient(String serverHost, int serverPort, int clientListenPort) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
-        this.listenPort = listenPort;
+        this.clientListenPort = clientListenPort;
     }
 
     public synchronized void start(int studentId, Consumer<UdpMessage> onNotification) throws IOException {
 
-        if (running) {
+        if (isRunning) {
             return;
         }
 
-        DatagramSocket listeningSocket;
+        DatagramSocket udpListeningSocket;
 
         try {
-            clientSocket = new DatagramSocket(listenPort);
-            listeningSocket = clientSocket;
+            udpSocket = new DatagramSocket(clientListenPort);
+            udpListeningSocket = udpSocket;
             currentStudentId = studentId;
-            running = true;
+            isRunning = true;
 
             sendToServer(new UdpMessage(
                     "REGISTER",
@@ -56,36 +56,36 @@ public class StudentUdpClient implements AutoCloseable {
                     null,
                     null));
         } catch (IOException e) {
-            running = false;
+            isRunning = false;
 
-            if (clientSocket != null && !clientSocket.isClosed()) {
-                clientSocket.close();
+            if (udpSocket != null && !udpSocket.isClosed()) {
+                udpSocket.close();
             }
-            clientSocket = null;
+            udpSocket = null;
             currentStudentId = -1;
             throw e;
         }
 
-        listenerThread = new Thread(() -> {
-            byte[] buffer = new byte[2048];
-            while (running) {
+        udpListenerThread = new Thread(() -> {
+            byte[] receiveBuffer = new byte[2048];
+            while (isRunning) {
                 try {
-                    DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
-                    listeningSocket.receive(packet);
+                    DatagramPacket receivedPacket = new DatagramPacket(receiveBuffer, receiveBuffer.length);
+                    udpListeningSocket.receive(receivedPacket);
 
-                    String json = new String(
-                            packet.getData(),
-                            packet.getOffset(),
-                            packet.getLength(),
+                    String receivedJson = new String(
+                            receivedPacket.getData(),
+                            receivedPacket.getOffset(),
+                            receivedPacket.getLength(),
                             StandardCharsets.UTF_8).trim();
 
                     try {
-                        UdpMessage message = gson.fromJson(json, UdpMessage.class);
+                        UdpMessage udpMessage = gson.fromJson(receivedJson, UdpMessage.class);
 
                         if (onNotification != null
-                                && message != null
-                                && message.getType() != null) {
-                            onNotification.accept(message);
+                                && udpMessage != null
+                                && udpMessage.getType() != null) {
+                            onNotification.accept(udpMessage);
                         }
 
                     } catch (JsonSyntaxException e) {
@@ -93,12 +93,12 @@ public class StudentUdpClient implements AutoCloseable {
                     }
 
                 } catch (SocketException e) {
-                    if (running) {
+                    if (isRunning) {
                         System.err.println("UDP Client socket error: " + e.getMessage());
                     }
                     break;
                 } catch (IOException e) {
-                    if (running) {
+                    if (isRunning) {
                         System.err.println("UDP client receive error: " + e.getMessage());
                     }
                     break;
@@ -106,49 +106,49 @@ public class StudentUdpClient implements AutoCloseable {
             }
         }, "student-udp-listener");
 
-        listenerThread.setDaemon(true);
-        listenerThread.start();
+        udpListenerThread.setDaemon(true);
+        udpListenerThread.start();
     }
 
     private void sendToServer(UdpMessage message) throws IOException {
-        if (clientSocket == null || clientSocket.isClosed()) {
+        if (udpSocket == null || udpSocket.isClosed()) {
             return;
         }
 
-        String json = gson.toJson(message);
-        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+        String messageJson = gson.toJson(message);
+        byte[] messageBytes = messageJson.getBytes(StandardCharsets.UTF_8);
 
         InetAddress serverAddress = InetAddress.getByName(serverHost);
 
-        DatagramPacket packet = new DatagramPacket(
-                data,
-                data.length,
+        DatagramPacket sendPacket = new DatagramPacket(
+                messageBytes,
+                messageBytes.length,
                 serverAddress,
                 serverPort);
 
-        clientSocket.send(packet);
+        udpSocket.send(sendPacket);
     }
 
     public boolean isRunning() {
-        return running && clientSocket != null && !clientSocket.isClosed();
+        return isRunning && udpSocket != null && !udpSocket.isClosed();
     }
 
     public int getLocalPort() {
-        if (clientSocket == null || clientSocket.isClosed()) {
+        if (udpSocket == null || udpSocket.isClosed()) {
             return -1;
         }
-        return clientSocket.getLocalPort();
+        return udpSocket.getLocalPort();
     }
 
     @Override
     public synchronized void close() {
-        if (!running && clientSocket == null) {
+        if (!isRunning && udpSocket == null) {
             return;
         }
 
-        running = false;
+        isRunning = false;
 
-        if (clientSocket != null && !clientSocket.isClosed()) {
+        if (udpSocket != null && !udpSocket.isClosed()) {
             if (currentStudentId >= 0) {
                 try {
                     sendToServer(new UdpMessage(
@@ -162,14 +162,14 @@ public class StudentUdpClient implements AutoCloseable {
 
                 }
             }
-            clientSocket.close();
+            udpSocket.close();
         }
-        clientSocket = null;
+        udpSocket = null;
         currentStudentId = -1;
 
-        if (listenerThread != null) {
-            listenerThread.interrupt();
-            listenerThread = null;
+        if (udpListenerThread != null) {
+            udpListenerThread.interrupt();
+            udpListenerThread = null;
         }
     }
 }
