@@ -146,7 +146,6 @@ public class UDPServer implements AutoCloseable {
                         bytes.length,
                         endpoint.address,
                         endpoint.port);
-
                 socket.send(packet);
                 System.out.println(
                         "[UDP] Sending COURSE_OPENED: Section ID = "
