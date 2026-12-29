@@ -257,7 +257,6 @@ public class ClientHandler implements Runnable {
                                     + e.getMessage());
                 }
             }
-
             return new Response(registrationSuccessful, registrationResult, null);
 
         } catch (SQLException e) {
