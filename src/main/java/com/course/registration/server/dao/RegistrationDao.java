@@ -284,7 +284,6 @@ public class RegistrationDao {
                 JOIN courses c
                     ON cs.course_id = c.course_id
                 WHERE r.student_id = ?
-                AND r.status = 'REGISTERED'
                 ORDER BY r.registered_at DESC
                 """;
 
