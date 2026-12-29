@@ -6,15 +6,17 @@ public class Course {
     private String courseCode;
     private int credits;
     private String courseName;
+    private String prerequisiteCourses;
 
     public Course() {
     }
 
-    public Course(int courseId, String courseCode, int credits, String courseName) {
+    public Course(int courseId, String courseCode, int credits, String courseName, String prerequisiteCourses) {
         this.courseId = courseId;
         this.courseCode = courseCode;
         this.credits = credits;
         this.courseName = courseName;
+        this.prerequisiteCourses = prerequisiteCourses;
     }
 
     public int getCourseId() {
@@ -48,5 +50,12 @@ public class Course {
     public void setCourseName(String courseName) {
         this.courseName = courseName;
     }
+    
+    public String getPrerequisiteCourses() {
+        return prerequisiteCourses;
+    }
 
+    public void setPrerequisiteCourses(String prerequisiteCourses) {
+        this.prerequisiteCourses = prerequisiteCourses;
+    }
 }

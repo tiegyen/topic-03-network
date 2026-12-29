@@ -36,6 +36,7 @@ public class ClientHandler implements Runnable {
     private final AuthService authService = new AuthService();
     private final CourseService courseService = new CourseService();
     private final RegistrationService registrationService = new RegistrationService();
+    private final RequestDispatcher dispatcher = new RequestDispatcher();
 
     private User authenticatedUser;
 
@@ -73,7 +74,7 @@ public class ClientHandler implements Runnable {
                     // clientRequest.getType() :
                     // "null"));
 
-                    Response serverResponse = processRequest(clientRequest);
+                    Response serverResponse = dispatcher.dispatch(clientRequest, this);
                     String responseJson = gson.toJson(serverResponse);
 
                     // System.out.println("Response: " + responseJson);
@@ -93,45 +94,13 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response processRequest(Request clientRequest) throws IllegalArgumentException {
-        if (clientRequest == null || clientRequest.getType() == null) {
-            return new Response(false, "Request type is missing", null);
-        }
-        switch (clientRequest.getType()) {
-            case LOGIN:
-                return handleLogin(clientRequest);
-            case GET_COURSES:
-                return handleGetCourses();
-            case GET_COURSE_SECTIONS:
-                return handleGetCourseSections(clientRequest);
-            case REGISTER_SECTION:
-                return handleRegisterSection(clientRequest);
-            case CANCEL_REGISTRATION:
-                return handleCancelRegistration(clientRequest);
-            case GET_REGISTRATIONS:
-                return handleGetRegistrations();
-            case OPEN_SECTION:
-                return handleOpenSection(clientRequest);
-            case CLOSE_SECTION:
-                return handleCloseSection(clientRequest);
-            case UPDATE_SECTION_CAPACITY:
-                return handleUpdateCapacity(clientRequest);
-            case GET_SECTION_REGISTRATIONS:
-                return handleGetSectionRegistrations(clientRequest);
-            case COMPLETE_REGISTRATION:
-                return handleCompleteRegistration(clientRequest);
-            default:
-                return new Response(false, "This function has not been added yet.", null);
-        }
-    }
-
     protected void notifyCourseOpened(int sectionId, String sectionCode, String courseName) {
         if (udpNotificationServer != null) {
             udpNotificationServer.broadcastCourseOpened(sectionId, sectionCode, courseName);
         }
     }
 
-    private Response handleLogin(Request clientRequest) {
+    Response handleLogin(Request clientRequest) {
         try {
             JsonObject requestData = clientRequest.getData();
 
@@ -171,7 +140,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleGetCourses() {
+    Response handleGetCourses() {
         try {
 
             var courseList = courseService.getAllCourses();
@@ -184,6 +153,7 @@ public class ClientHandler implements Runnable {
                 courseData.addProperty("courseCode", course.getCourseCode());
                 courseData.addProperty("credits", course.getCredits());
                 courseData.addProperty("courseName", course.getCourseName());
+                courseData.addProperty("prerequisiteCourses", course.getPrerequisiteCourses());
 
                 courseJsonArray.add(courseData);
             }
@@ -196,7 +166,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleGetCourseSections(Request clientRequest) {
+    Response handleGetCourseSections(Request clientRequest) {
         try {
             JsonObject requestData = clientRequest.getData();
             if (requestData == null || !requestData.has("courseId")
@@ -234,7 +204,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleRegisterSection(Request clientRequest) {
+    Response handleRegisterSection(Request clientRequest) {
 
         if (authenticatedUser == null) {
             return new Response(false, "Please login before registering a course section.", null);
@@ -296,7 +266,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleCancelRegistration(Request clientRequest) {
+    Response handleCancelRegistration(Request clientRequest) {
 
         if (authenticatedUser == null) {
             return new Response(false, "Please login before cancelling registration.", null);
@@ -363,7 +333,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleGetRegistrations() {
+    Response handleGetRegistrations() {
 
         if (authenticatedUser == null) {
             return new Response(false, "Please login first.", null);
@@ -399,7 +369,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleOpenSection(Request clientRequest) {
+    Response handleOpenSection(Request clientRequest) {
 
         if (authenticatedUser == null || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Management permission required.", null);
@@ -445,7 +415,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleCloseSection(Request clientRequest) {
+    Response handleCloseSection(Request clientRequest) {
 
         if (authenticatedUser == null || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Management permission required.", null);
@@ -474,7 +444,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleUpdateCapacity(Request clientRequest) {
+    Response handleUpdateCapacity(Request clientRequest) {
 
         if (authenticatedUser == null || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
             return new Response(false, "Management permission required.", null);
@@ -507,7 +477,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private Response handleGetSectionRegistrations(Request clientRequest) {
+    Response handleGetSectionRegistrations(Request clientRequest) {
 
         if (authenticatedUser == null
                 || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
@@ -593,8 +563,8 @@ public class ClientHandler implements Runnable {
                     null);
         }
     }
-    
-    private Response handleCompleteRegistration(Request clientRequest) {
+
+    Response handleCompleteRegistration(Request clientRequest) {
 
         if (authenticatedUser == null
                 || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
@@ -616,8 +586,7 @@ public class ClientHandler implements Runnable {
             int sectionId = requestData.get("sectionId").getAsInt();
 
             String result = registrationService.completeRegistration(
-                    studentId, sectionId
-            );
+                    studentId, sectionId);
 
             boolean completed = "Course completed successfully".equals(result);
 

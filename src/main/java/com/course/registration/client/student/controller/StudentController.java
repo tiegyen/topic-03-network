@@ -313,6 +313,7 @@ public class StudentController {
         addColumn(courseTable, "Code", "courseCode");
         addColumn(courseTable, "Course Name", "courseName");
         addColumn(courseTable, "Credits", "credits");
+        addColumn(courseTable, "Prerequisite Course", "prerequisiteCourses");
     }
 
     private void createSectionTable() {

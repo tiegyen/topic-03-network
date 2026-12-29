@@ -18,9 +18,30 @@ public class CourseDao {
 		List<Course> courses = new ArrayList<>();
 
 		String sql = """
-				SELECT course_id, course_code, credits, course_name
-				FROM courses
-				""";
+								SELECT
+				    c.course_id,
+				    c.course_code,
+				    c.credits,
+				    c.course_name,
+				    COALESCE(
+				        GROUP_CONCAT(
+				            pc.course_code
+				            ORDER BY pc.course_code
+				            SEPARATOR ', '
+				        ),
+				        'None'
+				    ) AS prerequisite_courses
+				FROM courses c
+				LEFT JOIN prerequisites p
+				    ON c.course_id = p.course_id
+				LEFT JOIN courses pc
+				    ON p.prerequisite_course_id = pc.course_id
+				GROUP BY
+				    c.course_id,
+				    c.course_code,
+				    c.credits,
+				    c.course_name;
+								""";
 
 		try (
 				Connection connection = DatabaseConnection.getConnection();
@@ -33,7 +54,8 @@ public class CourseDao {
 						resultSet.getInt("course_id"),
 						resultSet.getString("course_code"),
 						resultSet.getInt("credits"),
-						resultSet.getString("course_name"));
+						resultSet.getString("course_name"),
+						resultSet.getString("prerequisite_courses"));
 
 				courses.add(course);
 			}
