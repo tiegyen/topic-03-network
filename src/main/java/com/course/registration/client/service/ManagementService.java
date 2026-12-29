@@ -5,7 +5,7 @@ import com.course.registration.common.protocol.MessageType;
 import com.course.registration.common.protocol.Request;
 import com.course.registration.common.protocol.Response;
 import com.google.gson.JsonObject;
-
+import java.io.*;
 
 public class ManagementService implements AutoCloseable {
 
@@ -95,6 +95,21 @@ public class ManagementService implements AutoCloseable {
         JsonObject data = new JsonObject();
         data.addProperty("sectionId", sectionId);
         return send(MessageType.GET_SECTION_REGISTRATIONS, data);
+    }
+    
+    public Response completeRegistration(int studentId, int sectionId)
+            throws IOException {
+
+        JsonObject data = new JsonObject();
+        data.addProperty("studentId", studentId);
+        data.addProperty("sectionId", sectionId);
+
+        Request request = new Request(
+                MessageType.COMPLETE_REGISTRATION,
+                data
+        );
+
+        return tcpClient.sendRequest(request);
     }
 
 

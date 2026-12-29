@@ -118,6 +118,8 @@ public class ClientHandler implements Runnable {
                 return handleUpdateCapacity(clientRequest);
             case GET_SECTION_REGISTRATIONS:
                 return handleGetSectionRegistrations(clientRequest);
+            case COMPLETE_REGISTRATION:
+                return handleCompleteRegistration(clientRequest);
             default:
                 return new Response(false, "This function has not been added yet.", null);
         }
@@ -589,6 +591,43 @@ public class ClientHandler implements Runnable {
                     false,
                     "Unable to retrieve section registrations.",
                     null);
+        }
+    }
+    
+    private Response handleCompleteRegistration(Request clientRequest) {
+
+        if (authenticatedUser == null
+                || !"MANAGEMENT".equals(authenticatedUser.getRole())) {
+
+            return new Response(false, "Management permission required.", null);
+        }
+
+        try {
+            JsonObject requestData = clientRequest.getData();
+
+            if (requestData == null
+                    || !requestData.has("studentId")
+                    || !requestData.has("sectionId")) {
+
+                return new Response(false, "Student ID and Section ID are required.", null);
+            }
+
+            int studentId = requestData.get("studentId").getAsInt();
+            int sectionId = requestData.get("sectionId").getAsInt();
+
+            String result = registrationService.completeRegistration(
+                    studentId, sectionId
+            );
+
+            boolean completed = "Course completed successfully".equals(result);
+
+            return new Response(completed, result, null);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return new Response(false, "Unable to complete registration.", null);
+        } catch (RuntimeException e) {
+            return new Response(false, "Invalid completion request.", null);
         }
     }
 

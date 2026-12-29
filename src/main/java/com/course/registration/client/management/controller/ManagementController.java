@@ -206,7 +206,7 @@ public class ManagementController {
         Button closeButton = new Button("Close Section");
         Button updateCapacityButton = new Button("Update Capacity");
         Button viewRegistrationButton = new Button("View Registrations");
-
+        Button completeRegistrationButton = new Button("Mark as Completed");
         capacityField.setPromptText("New capacity");
         capacityField.setPrefWidth(120);
 
@@ -214,14 +214,15 @@ public class ManagementController {
         closeButton.setOnAction(e -> runSectionAction("CLOSE"));
         updateCapacityButton.setOnAction(e -> updateCapacity());
         viewRegistrationButton.setOnAction(e -> loadRegistrations());
-
+        completeRegistrationButton.setOnAction(e -> completeSelectedRegistration());
         HBox actionBar = new HBox(
                 10,
                 openButton,
                 closeButton,
                 capacityField,
                 updateCapacityButton,
-                viewRegistrationButton);
+                viewRegistrationButton,
+                completeRegistrationButton);
 
         VBox content = new VBox(
                 12,
@@ -240,6 +241,77 @@ public class ManagementController {
 
         root.setTop(header);
         root.setCenter(content);
+    }
+    
+    private void completeSelectedRegistration() {
+
+        JsonObject selectedRegistration =
+                registrationTable.getSelectionModel().getSelectedItem();
+
+        if (selectedRegistration == null) {
+            statusLabel.setText("Please select a registration.");
+            return;
+        }
+
+        String currentStatus = getString(selectedRegistration, "status");
+
+        if (!"REGISTERED".equals(currentStatus)) {
+            statusLabel.setText(
+                    "Only registered students can be marked as completed."
+            );
+            return;
+        }
+
+        JsonObject selectedSection =
+                sectionTable.getSelectionModel().getSelectedItem();
+
+        if (selectedSection == null) {
+            statusLabel.setText("Please select a section first.");
+            return;
+        }
+
+        int studentId = getInt(selectedRegistration, "studentId");
+        int sectionId = getInt(selectedSection, "sectionId");
+
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+        confirmation.setTitle("Confirm Course Completion");
+        confirmation.setHeaderText("Mark this registration as completed?");
+        confirmation.setContentText(
+                "Student ID: " + studentId
+                        + "\nSection ID: " + sectionId
+                        + "\nThis action cannot be undone."
+        );
+
+        var result = confirmation.showAndWait();
+
+        if (result.isEmpty()
+                || result.get() != ButtonType.OK) {
+            return;
+        }
+
+        statusLabel.setText("Completing registration...");
+
+        executor.submit(() -> {
+            try {
+                Response response =
+                        service.completeRegistration(studentId, sectionId);
+
+                Platform.runLater(() -> {
+                    statusLabel.setText(getMessage(response));
+
+                    if (isSuccess(response)) {
+                        loadRegistrations();
+                    }
+                });
+
+            } catch (Exception ex) {
+                Platform.runLater(() ->
+                        statusLabel.setText(
+                                "Complete registration error: " + ex.getMessage()
+                        )
+                );
+            }
+        });
     }
 
     @SuppressWarnings("deprecation")

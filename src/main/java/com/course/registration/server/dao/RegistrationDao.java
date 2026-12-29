@@ -313,5 +313,26 @@ public class RegistrationDao {
 
         return registrations;
     }
+    
+    public boolean completeRegistration(
+            Connection connection, int studentId, int sectionId)
+            throws SQLException {
+
+        String sql = """
+                UPDATE registrations
+                SET status = 'COMPLETED'
+                WHERE student_id = ?
+                AND section_id = ?
+                AND status = 'REGISTERED'
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setInt(1, studentId);
+            statement.setInt(2, sectionId);
+
+            return statement.executeUpdate() > 0;
+        }
+    }
 
 }

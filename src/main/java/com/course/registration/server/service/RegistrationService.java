@@ -126,5 +126,26 @@ public class RegistrationService {
                     connection, sectionId);
         }
     }
+    
+    public String completeRegistration(int studentId, int sectionId)
+            throws SQLException {
+
+        if (studentId <= 0 || sectionId <= 0) {
+            return "Invalid student ID or section ID";
+        }
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+
+            boolean completed = registrationDao.completeRegistration(
+                    connection, studentId, sectionId
+            );
+
+            if (!completed) {
+                return "Registration not found or cannot be completed";
+            }
+
+            return "Course completed successfully";
+        }
+    }
 
 }
